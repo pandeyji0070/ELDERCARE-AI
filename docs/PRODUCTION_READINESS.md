@@ -9,13 +9,14 @@ The GitHub Actions workflows provide the following checks:
 - **Browser E2E:** desktop and mobile browser journeys using Firebase Authentication and Firestore emulators, synthetic identities, owner onboarding, role navigation, and email-restricted invitations.
 - **Firestore rules:** permission and lifecycle tests against the local Firestore Emulator.
 - **Dependency audit:** baseline and production-only npm audits, with compatible temporary-lockfile fixes only.
-- **Production readiness:** TypeScript validation, unit tests, a production frontend build, and a smoke test that starts the actual Express production server.
+- **Production readiness:** TypeScript validation, unit tests, a production frontend build, and a smoke test that starts the actual Express production server with App Check enforcement enabled and verifies missing/invalid tokens are rejected while `/api/health` remains available.
 
 The production smoke test verifies:
 - `GET /api/health` returns the expected service status.
 - The built SPA is served from the production server.
 - Security response headers are present.
 - Request IDs are generated or safely propagated.
+- App Check middleware rejects missing and invalid API tokens, while the health endpoint remains reachable.
 - Structured request-finish logs are emitted without request bodies, query strings, or authorization headers.
 
 The health endpoint is a **liveness check**. It does not prove that Google OAuth, Cloud Firestore, SMTP, Gemini, or any external integration is reachable.
