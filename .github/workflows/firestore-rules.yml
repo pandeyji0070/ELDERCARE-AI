@@ -45,5 +45,11 @@ jobs:
       - name: Install dependencies
         run: npm install --no-package-lock
 
+      - name: Type-check application
+        run: npm run lint
+
+      - name: Build application
+        run: npm run build
+
       - name: Run Firestore rules tests in the Emulator
         run: npm run test:rules
