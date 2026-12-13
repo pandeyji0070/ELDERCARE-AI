@@ -7,8 +7,8 @@ export function getLocalDateString(date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-export function getOffsetDateString(daysAgo: number): string {
-  const d = new Date();
+export function getOffsetDateString(daysAgo: number, fromDate = new Date()): string {
+  const d = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
   d.setDate(d.getDate() - daysAgo);
   return getLocalDateString(d);
 }
@@ -172,13 +172,14 @@ export interface AdherenceAnalytics {
 
 export function computeAdherenceAnalytics(
   medications: Medication[],
-  doseLogs: DoseLog[]
+  doseLogs: DoseLog[],
+  now = new Date()
 ): AdherenceAnalytics {
   const days: DailyAdherencePoint[] = [];
   const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 
   for (let i = 6; i >= 0; i--) {
-    const dateStr = getOffsetDateString(i);
+    const dateStr = getOffsetDateString(i, now);
     const [y, m, d] = dateStr.split('-').map(Number);
     const dateObj = new Date(y, m - 1, d);
     const dayLogs = doseLogs.filter((l) => l.scheduledDate === dateStr && l.status !== 'pending');
