@@ -353,6 +353,45 @@ ELDERCARE-AI/
 └── vite.config.ts
 ```
 
+## 🧪 Automated Firestore security-rule tests
+
+The repository includes an emulator-based test suite for `firestore.rules`. It uses a demo Firebase project ID and the local Firestore Emulator, so these tests do **not** read or modify production Firestore data.
+
+### Prerequisites
+
+- Node.js 22.18 or later
+- npm
+- Java JDK 21 or later (required by the current Firebase Emulator runtime)
+
+### Run the tests
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Run the Firestore rules test suite:
+
+```bash
+npm run test:rules
+```
+
+The script starts the Firestore Emulator, loads the checked-in `firestore.rules`, runs the Node test suite, and shuts the emulator down when the tests finish.
+
+The current suite covers:
+
+- Unauthenticated and unverified access denial.
+- Private user-profile isolation and blocked profile listing.
+- Care Circle member access and outsider denial.
+- Caretaker medication writes and family read-only boundaries.
+- Elderly stock-count limits and dose-log restrictions.
+- Family contact-setting permissions versus protected clinical fields.
+- Confirmed-only Demo SOS creation and terminal-state protection.
+- Invite redemption with role binding and attempted role escalation.
+
+A GitHub Actions workflow runs this suite when relevant rules, test, Firebase configuration, or package files change.
+
 ## 🧪 Validation checklist
 
 Before a demo or deployment, verify the following using test accounts and synthetic data:
