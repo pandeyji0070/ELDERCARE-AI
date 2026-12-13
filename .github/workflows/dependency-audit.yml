@@ -20,9 +20,9 @@ permissions:
 
 jobs:
   npm-audit:
-    name: Report npm dependency advisories
+    name: Report and safely remediate npm dependency advisories
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -35,50 +35,47 @@ jobs:
       - name: Generate a lockfile for the audit snapshot
         run: npm install --package-lock-only --ignore-scripts
 
-      - name: Run npm audit and print exact findings
+      - name: Audit baseline dependency graph
         shell: bash
         run: |
-          npm audit --json > npm-audit.json || true
+          npm audit --json > npm-audit-baseline.json || true
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-
-          const audit = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          const audit = JSON.parse(fs.readFileSync('npm-audit-baseline.json', 'utf8'));
           const summary = audit.metadata?.vulnerabilities ?? {};
-          console.log('NPM AUDIT SUMMARY');
-          console.log(JSON.stringify(summary, null, 2));
-
           const findings = Object.entries(audit.vulnerabilities ?? {});
+          console.log('BASELINE AUDIT');
+          console.log(JSON.stringify(summary, null, 2));
           for (const [name, item] of findings) {
-            const via = (item.via ?? []).map((entry) => {
-              if (typeof entry === 'string') return entry;
-              return [entry.title, entry.range, entry.url].filter(Boolean).join(' | ');
-            });
+            const advisories = (item.via ?? []).map((entry) =>
+              typeof entry === 'string'
+                ? entry
+                : [entry.title, entry.range, entry.url].filter(Boolean).join(' | ')
+            );
             console.log([
               'PACKAGE: ' + name,
               'SEVERITY: ' + item.severity,
               'DIRECT: ' + item.isDirect,
               'RANGE: ' + item.range,
               'FIX AVAILABLE: ' + JSON.stringify(item.fixAvailable ?? false),
-              'ADVISORIES: ' + via.join('; '),
+              'ADVISORIES: ' + advisories.join('; '),
               'AFFECTED NODES: ' + (item.nodes ?? []).join(', '),
             ].join('\n'));
             console.log('---');
           }
-
           const md = [
-            '# npm dependency audit',
+            '# Baseline npm dependency audit',
             '',
             '| Severity | Count |',
             '|---|---:|',
-            ...Object.entries(summary).filter(([key]) => key !== 'total').map(([key, value]) => '| ' + key + ' | ' + value + ' |'),
+            ...Object.entries(summary)
+              .filter(([key]) => key !== 'total')
+              .map(([key, value]) => '| ' + key + ' | ' + value + ' |'),
             '| **Total** | **' + (summary.total ?? 0) + '** |',
             '',
-            '## Package findings',
+            '## Findings',
             '',
-            ...findings.map(([name, item]) => {
-              const via = (item.via ?? []).map((entry) => typeof entry === 'string' ? entry : [entry.title, entry.range, entry.url].filter(Boolean).join(' — ')).join('; ');
-              return '- **' + name + '** (' + item.severity + '): ' + item.range + '. Direct: ' + item.isDirect + '. Fix available: ' + JSON.stringify(item.fixAvailable ?? false) + '. ' + via;
-            }),
+            ...findings.map(([name, item]) => '- **' + name + '** (' + item.severity + '), range ' + item.range + ', direct: ' + item.isDirect + ', fix: ' + JSON.stringify(item.fixAvailable ?? false)),
           ].join('\n');
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
           NODE
@@ -94,91 +91,43 @@ jobs:
           console.log('PRODUCTION-ONLY AUDIT');
           console.log(JSON.stringify(summary, null, 2));
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            '## Production-only dependency audit\\n\\n```json\\n' +
-            JSON.stringify(summary, null, 2) + '\\n```\\n');
+            '## Production-only audit\n\n```json\n' +
+            JSON.stringify(summary, null, 2) + '\n```\n');
           NODE
 
-      - name: Test npm's forced remediation in this disposable runner only
+      - name: Apply only semver-compatible npm security fixes to the temporary lockfile
         shell: bash
         run: |
-          echo "Before remediation:"
-          npm ls firebase-tools --depth=0 || true
-          npm audit fix --force || true
-          echo "After remediation:"
-          npm ls firebase-tools --depth=0 || true
+          npm audit fix --package-lock-only --ignore-scripts || true
+          npm audit --json > npm-audit-after-safe-fix.json || true
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          const declared = manifest.devDependencies?.['firebase-tools'] ?? manifest.dependencies?.['firebase-tools'] ?? null;
-          console.log('Firebase CLI manifest version after force-fix:', declared);
-          NODE
-          npm audit --json > npm-audit-after-force.json || true
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          const audit = JSON.parse(fs.readFileSync('npm-audit-after-force.json', 'utf8'));
+          const audit = JSON.parse(fs.readFileSync('npm-audit-after-safe-fix.json', 'utf8'));
           const summary = audit.metadata?.vulnerabilities ?? {};
-          console.log('POST-REMEDIATION AUDIT');
+          console.log('AFTER SEMVER-COMPATIBLE LOCKFILE FIXES');
           console.log(JSON.stringify(summary, null, 2));
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            '## Post-remediation audit (disposable CI workspace)\\n\\n```json\\n' +
-            JSON.stringify(summary, null, 2) + '\\n```\\n');
+            '## After compatible fixes (temporary lockfile only)\n\n```json\n' +
+            JSON.stringify(summary, null, 2) + '\n```\n');
           NODE
 
-      - name: Verify emulator tooling after remediation
+      - name: Install the audited lockfile
+        run: npm ci --ignore-scripts
+
+      - name: Verify Firebase CLI and Firestore Emulator after compatible fixes
         run: |
-          firebase --version
+          npx firebase --version
           npm run test:rules
 
-      - name: Preview npm's proposed major-version remediation (dry run only)
-        shell: bash
-        run: |
-          npm audit fix --force --dry-run --json > npm-audit-fix-preview.log || true
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-
-          const raw = fs.readFileSync('npm-audit-fix-preview.log', 'utf8');
-          const jsonStart = raw.indexOf('\\n{');
-          if (jsonStart < 0) {
-            console.log('npm did not emit a structured dry-run report.');
-            console.log(raw.slice(-4000));
-            process.exit(0);
-          }
-
-          const preview = JSON.parse(raw.slice(jsonStart + 1));
-          const vulnerabilities = preview.audit?.vulnerabilities ?? {};
-          const summary = preview.audit?.metadata?.vulnerabilities ?? {};
-          const majorChanges = Object.entries(vulnerabilities)
-            .filter(([, item]) => item.fixAvailable && typeof item.fixAvailable === 'object')
-            .map(([name, item]) => ({
-              package: name,
-              proposedPackage: item.fixAvailable.name,
-              proposedVersion: item.fixAvailable.version,
-              isSemVerMajor: item.fixAvailable.isSemVerMajor,
-            }));
-
-          const result = {
-            added: preview.added,
-            removed: preview.removed,
-            changed: preview.changed,
-            remainingVulnerabilities: summary,
-            proposedMajorChanges: majorChanges,
-          };
-          console.log('FORCE DRY-RUN ONLY — NO DEPENDENCIES WERE CHANGED');
-          console.log(JSON.stringify(result, null, 2));
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            '# npm audit remediation preview (dry run)\\n\\n`npm audit fix --force --dry-run` does not change project files.\\n\\n```json\\n' +
-            JSON.stringify(result, null, 2) + '\\n```\\n');
-          NODE
-
-      - name: Upload full npm audit JSON
+      - name: Upload full npm audit reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: npm-audit-report
           path: |
-            npm-audit.json
-            npm-audit-fix-preview.log
+            npm-audit-baseline.json
             npm-audit-production.json
-            npm-audit-after-force.json
+            npm-audit-after-safe-fix.json
+            package-lock.json
           if-no-files-found: ignore
           retention-days: 14
