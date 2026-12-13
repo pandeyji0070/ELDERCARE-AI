@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 
 const projectId = 'demo-eldercare-e2e';
 const authEmulator = 'http://127.0.0.1:9099';
@@ -52,7 +52,7 @@ async function newTestPage(browser: Browser) {
 }
 
 async function resetEmulatorEndpoint(
-  request: Parameters<typeof test.beforeEach>[0] extends never ? never : any,
+  request: APIRequestContext,
   url: string,
   serviceName: string
 ) {
