@@ -11,7 +11,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:rules": "firebase emulators:exec --only firestore --project demo-eldercare-ai \"node --test tests/firestore-rules.test.mjs\"",
-    "test:unit": "tsx --test tests/unit/analytics.test.ts"
+    "test:unit": "tsx --test tests/unit/analytics.test.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -42,7 +43,8 @@
     "typescript": "^7.0.2",
     "@types/express": "^4.17.21",
     "@firebase/rules-unit-testing": "^6.0.0",
-    "firebase-tools": "^15.39.0"
+    "firebase-tools": "^15.39.0",
+    "@playwright/test": "^1.66.0"
   },
   "engines": {
     "node": ">=24.12.0"

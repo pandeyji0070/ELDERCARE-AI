@@ -1,6 +1,7 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { connectAuthEmulator, getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
+  connectFirestoreEmulator,
   doc,
   getDocFromServer,
   getFirestore,
@@ -8,8 +9,23 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+// Emulator routing is opt-in and uses a demo project plus the default database.
+ // The production Firebase configuration remains unchanged unless the explicit
+ // VITE_FIREBASE_EMULATORS flag is enabled for local/CI end-to-end tests.
+const useFirebaseEmulators = import.meta.env.VITE_FIREBASE_EMULATORS === 'true';
+const emulatorProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || 'demo-eldercare-e2e';
+const appConfig = useFirebaseEmulators
+  ? {
+      ...firebaseConfig,
+      projectId: emulatorProjectId,
+      apiKey: 'fake-api-key',
+      authDomain: 'localhost',
+    }
+  : firebaseConfig;
+const databaseId = useFirebaseEmulators ? '(default)' : firebaseConfig.firestoreDatabaseId;
+
 const isNewApp = getApps().length === 0;
-const app = isNewApp ? initializeApp(firebaseConfig) : getApp();
+const app = isNewApp ? initializeApp(appConfig) : getApp();
 
 export const db = isNewApp
   ? initializeFirestore(
@@ -18,11 +34,16 @@ export const db = isNewApp
         experimentalForceLongPolling: true,
         ignoreUndefinedProperties: true,
       },
-      firebaseConfig.firestoreDatabaseId
+      databaseId
     )
-  : getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  : getFirestore(app, databaseId);
 
 export const auth = getAuth(app);
+
+if (useFirebaseEmulators) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+}
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
