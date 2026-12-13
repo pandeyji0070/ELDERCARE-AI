@@ -83,6 +83,52 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
           NODE
 
+      - name: Audit production dependencies separately
+        shell: bash
+        run: |
+          npm audit --omit=dev --json > npm-audit-production.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const audit = JSON.parse(fs.readFileSync('npm-audit-production.json', 'utf8'));
+          const summary = audit.metadata?.vulnerabilities ?? {};
+          console.log('PRODUCTION-ONLY AUDIT');
+          console.log(JSON.stringify(summary, null, 2));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            '## Production-only dependency audit\\n\\n```json\\n' +
+            JSON.stringify(summary, null, 2) + '\\n```\\n');
+          NODE
+
+      - name: Test npm's forced remediation in this disposable runner only
+        shell: bash
+        run: |
+          echo "Before remediation:"
+          npm ls firebase-tools --depth=0 || true
+          npm audit fix --force || true
+          echo "After remediation:"
+          npm ls firebase-tools --depth=0 || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const declared = manifest.devDependencies?.['firebase-tools'] ?? manifest.dependencies?.['firebase-tools'] ?? null;
+          console.log('Firebase CLI manifest version after force-fix:', declared);
+          NODE
+          npm audit --json > npm-audit-after-force.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const audit = JSON.parse(fs.readFileSync('npm-audit-after-force.json', 'utf8'));
+          const summary = audit.metadata?.vulnerabilities ?? {};
+          console.log('POST-REMEDIATION AUDIT');
+          console.log(JSON.stringify(summary, null, 2));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            '## Post-remediation audit (disposable CI workspace)\\n\\n```json\\n' +
+            JSON.stringify(summary, null, 2) + '\\n```\\n');
+          NODE
+
+      - name: Verify emulator tooling after remediation
+        run: |
+          firebase --version
+          npm run test:rules
+
       - name: Preview npm's proposed major-version remediation (dry run only)
         shell: bash
         run: |
@@ -132,5 +178,7 @@ jobs:
           path: |
             npm-audit.json
             npm-audit-fix-preview.log
+            npm-audit-production.json
+            npm-audit-after-force.json
           if-no-files-found: ignore
           retention-days: 14
