@@ -1,0 +1,93 @@
+name: Dependency security audit
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/dependency-audit.yml"
+  push:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/dependency-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: Report npm dependency advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.12.0"
+
+      - name: Generate a lockfile for the audit snapshot
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Run npm audit and print exact findings
+        shell: bash
+        run: |
+          npm audit --json > npm-audit.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+
+          const audit = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          const summary = audit.metadata?.vulnerabilities ?? {};
+          console.log('NPM AUDIT SUMMARY');
+          console.log(JSON.stringify(summary, null, 2));
+
+          const findings = Object.entries(audit.vulnerabilities ?? {});
+          for (const [name, item] of findings) {
+            const via = (item.via ?? []).map((entry) => {
+              if (typeof entry === 'string') return entry;
+              return [entry.title, entry.range, entry.url].filter(Boolean).join(' | ');
+            });
+            console.log([
+              'PACKAGE: ' + name,
+              'SEVERITY: ' + item.severity,
+              'DIRECT: ' + item.isDirect,
+              'RANGE: ' + item.range,
+              'FIX AVAILABLE: ' + JSON.stringify(item.fixAvailable ?? false),
+              'ADVISORIES: ' + via.join('; '),
+              'AFFECTED NODES: ' + (item.nodes ?? []).join(', '),
+            ].join('\n'));
+            console.log('---');
+          }
+
+          const md = [
+            '# npm dependency audit',
+            '',
+            '| Severity | Count |',
+            '|---|---:|',
+            ...Object.entries(summary).filter(([key]) => key !== 'total').map(([key, value]) => '| ' + key + ' | ' + value + ' |'),
+            '| **Total** | **' + (summary.total ?? 0) + '** |',
+            '',
+            '## Package findings',
+            '',
+            ...findings.map(([name, item]) => {
+              const via = (item.via ?? []).map((entry) => typeof entry === 'string' ? entry : [entry.title, entry.range, entry.url].filter(Boolean).join(' — ')).join('; ');
+              return '- **' + name + '** (' + item.severity + '): ' + item.range + '. Direct: ' + item.isDirect + '. Fix available: ' + JSON.stringify(item.fixAvailable ?? false) + '. ' + via;
+            }),
+          ].join('\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
+          NODE
+
+      - name: Upload full npm audit JSON
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: npm-audit-report
+          path: npm-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
