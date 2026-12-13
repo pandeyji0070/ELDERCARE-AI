@@ -8,6 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI, Type } from '@google/genai';
+import { getApp as getAdminApp, getApps as getAdminApps, initializeApp as initializeAdminApp } from 'firebase-admin/app';
+import { getAppCheck } from 'firebase-admin/app-check';
 
 dotenv.config();
 
@@ -34,6 +36,16 @@ function loadFirebaseConfig(): { projectId: string; firestoreDatabaseId: string 
 }
 
 const { projectId: firebaseProjectId, firestoreDatabaseId } = loadFirebaseConfig();
+
+// Server-side App Check verification is opt-in. Enable only after the web app
+// is registered and valid App Check tokens are being sent by production clients.
+const appCheckEnforcementEnabled = process.env.APP_CHECK_ENFORCEMENT === 'true';
+const adminFirebaseApp = appCheckEnforcementEnabled
+  ? (getAdminApps().length > 0
+      ? getAdminApp()
+      : initializeAdminApp({ projectId: firebaseProjectId }))
+  : null;
+const appCheckVerifier = adminFirebaseApp ? getAppCheck(adminFirebaseApp) : null;
 
 const DOC_ID_REGEX = /^[a-zA-Z0-9_\-]{1,128}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -409,6 +421,33 @@ async function startServer() {
   app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
+  });
+
+  // Protect custom Express API routes when explicitly enabled. Health checks remain
+  // public so hosting-platform liveness probes do not need client attestation.
+  app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
+    if (!appCheckVerifier || req.path === '/health') {
+      next();
+      return;
+    }
+
+    const token = req.get('X-Firebase-AppCheck') || '';
+    if (!token || token.length > 8192) {
+      res.status(401).json({ error: 'A valid App Check token is required.' });
+      return;
+    }
+
+    try {
+      await appCheckVerifier.verifyToken(token);
+      next();
+    } catch {
+      console.warn(JSON.stringify({
+        severity: 'WARNING',
+        event: 'app_check_rejected',
+        requestId: res.getHeader('X-Request-ID') || null,
+      }));
+      res.status(401).json({ error: 'App Check verification failed.' });
+    }
   });
 
   const notifyRateLimiter = createRateLimiter('notifications', 15, 10 * 60 * 1000);
