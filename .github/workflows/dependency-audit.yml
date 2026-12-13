@@ -83,21 +83,45 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
           NODE
 
-      - name: Preview npm's proposed dependency remediation
+      - name: Preview npm's proposed major-version remediation (dry run only)
         shell: bash
         run: |
-          npm audit fix --dry-run --json > npm-audit-fix-preview.json || true
+          npm audit fix --force --dry-run --json > npm-audit-fix-preview.log || true
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
 
-          const preview = JSON.parse(fs.readFileSync('npm-audit-fix-preview.json', 'utf8'));
-          console.log('NPM AUDIT FIX DRY-RUN SUMMARY');
-          console.log(JSON.stringify({
+          const raw = fs.readFileSync('npm-audit-fix-preview.log', 'utf8');
+          const jsonStart = raw.indexOf('\\n{');
+          if (jsonStart < 0) {
+            console.log('npm did not emit a structured dry-run report.');
+            console.log(raw.slice(-4000));
+            process.exit(0);
+          }
+
+          const preview = JSON.parse(raw.slice(jsonStart + 1));
+          const vulnerabilities = preview.audit?.vulnerabilities ?? {};
+          const summary = preview.audit?.metadata?.vulnerabilities ?? {};
+          const majorChanges = Object.entries(vulnerabilities)
+            .filter(([, item]) => item.fixAvailable && typeof item.fixAvailable === 'object')
+            .map(([name, item]) => ({
+              package: name,
+              proposedPackage: item.fixAvailable.name,
+              proposedVersion: item.fixAvailable.version,
+              isSemVerMajor: item.fixAvailable.isSemVerMajor,
+            }));
+
+          const result = {
             added: preview.added,
             removed: preview.removed,
             changed: preview.changed,
-            audit: preview.audit?.metadata?.vulnerabilities,
-          }, null, 2));
+            remainingVulnerabilities: summary,
+            proposedMajorChanges: majorChanges,
+          };
+          console.log('FORCE DRY-RUN ONLY — NO DEPENDENCIES WERE CHANGED');
+          console.log(JSON.stringify(result, null, 2));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            '# npm audit remediation preview (dry run)\\n\\n`npm audit fix --force --dry-run` does not change project files.\\n\\n```json\\n' +
+            JSON.stringify(result, null, 2) + '\\n```\\n');
           NODE
 
       - name: Upload full npm audit JSON
@@ -107,6 +131,6 @@ jobs:
           name: npm-audit-report
           path: |
             npm-audit.json
-            npm-audit-fix-preview.json
+            npm-audit-fix-preview.log
           if-no-files-found: ignore
           retention-days: 14
