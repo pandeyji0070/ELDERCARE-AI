@@ -51,7 +51,7 @@ The production readiness workflow validates the production server locally in CI.
 
 The Express server now writes one structured JSON log event per completed HTTP request. Events contain severity, request ID, HTTP method, route path, status code, and duration. A caller-supplied request ID is accepted only when it contains 1–64 safe ASCII letters, digits, periods, underscores, or hyphens; otherwise, a UUID is generated and returned in `X-Request-ID`.
 
-This is deliberately provider-neutral. Configure the hosting platform to retain stdout/stderr logs, then create alerts for sustained HTTP 5xx responses, repeated authentication failures, and unexpected increases in request latency. Use the response `X-Request-ID` to correlate a user's report with a server log event.
+On Cloud Run, stdout/stderr is available in Cloud Logging and request-count/latency metrics are exported to Cloud Monitoring. The Terraform configuration in `infra/monitoring` creates alert policies for HTTP 5xx traffic and elevated p99 latency. Those policies and any notification channel remain inactive until an operator applies the Terraform in the target Google Cloud project. Add an authentication-failure alert after validating the expected baseline to avoid noisy notifications. Use the response `X-Request-ID` to correlate a user's report with a server log event.
 
 Do not log authorization headers, Firebase ID tokens, request bodies, email contents, medication details, query strings, or other health/identity data. The request logger excludes these fields. Route-specific application errors continue to emit their own error events; review the log retention and access policy before connecting logs to an external monitoring vendor.
 
@@ -74,7 +74,7 @@ Configure a GitHub Actions environment named `production` and add required revie
 - `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`, `CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT`
 - Optional: `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`, `CLOUD_RUN_SECRETS`, `APP_CHECK_ENFORCEMENT`
 
-Set up Workload Identity Federation so the GitHub repository/environment can impersonate the deploy service account. Grant it the permissions needed to submit Cloud Build jobs, push to Artifact Registry, deploy Cloud Run, and act as the runtime service account. Grant the runtime service account the Firebase App Check Token Verifier role when App Check enforcement is enabled. Configure the Cloud Build service account to write to the Artifact Registry repository.
+Enable the Cloud Run, Cloud Build, Artifact Registry, IAM Credentials, Security Token Service, Cloud Monitoring, and Firebase App Check APIs in the target project. Set up Workload Identity Federation with an attribute condition restricted to this repository and the `production` GitHub environment; do not allow arbitrary repositories or refs to impersonate the deploy identity. Grant the deploy service account the minimum roles required to submit Cloud Build jobs, create/use Artifact Registry repositories and push images, deploy Cloud Run services, and act as the runtime service account. Grant the Cloud Build service account Artifact Registry Writer on the image repository. Grant the runtime service account the Firebase App Check Token Verifier role when App Check enforcement is enabled. Use a separate, least-privileged runtime service account, not the deploy identity.
 
 The deployment workflow is manual-only and does not run on every push. It builds an immutable image tagged with the Git commit SHA and deploys it to Cloud Run. Configure optional application secrets as Secret Manager references in `CLOUD_RUN_SECRETS`; never put secret values in GitHub variables or the image.
 
@@ -92,6 +92,5 @@ Run `terraform init`, `terraform plan`, and `terraform apply` from `infra/monito
 - Production App Check registration, metrics review, and the enforcement decision in Firebase Console.
 - Explicit Cloud Run deployment after GitHub environment/WIF configuration, runtime service-account setup, DNS/TLS, and optional secret mapping.
 - Applying the Terraform monitoring policies and confirming a real notification channel delivers test alerts.
-- Real Google sign-in and the separate-account role test described above.
 
 These are intentionally not marked complete by emulator tests or CI.
