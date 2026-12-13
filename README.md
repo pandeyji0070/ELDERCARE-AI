@@ -29,6 +29,7 @@
 - [Getting started](#-getting-started)
 - [Build and run](#-build-and-run)
 - [Server API](#-server-api)
+- [Automated Firestore security-rule tests](#-automated-firestore-security-rule-tests)
 - [Validation checklist](#-validation-checklist)
 - [Prototype scope and limitations](#-prototype-scope-and-limitations)
 - [Contributing](#-contributing)
@@ -322,8 +323,12 @@ Authenticated requests use a Firebase ID token in the `Authorization: Bearer <to
 
 ```text
 ELDERCARE-AI/
+├── .github/
+│   └── workflows/
+│       └── firestore-rules.yml
 ├── assets/
-│   └── eldercare-banner.svg
+│   ├── eldercare-banner.svg
+│   └── eldercare-architecture.svg
 ├── src/
 │   ├── assets/images/          # App profile images
 │   ├── components/
@@ -344,7 +349,10 @@ ELDERCARE-AI/
 │   ├── index.css
 │   └── types.ts
 ├── .env.example
+├── firebase.json
 ├── firestore.rules
+├── tests/
+│   └── firestore-rules.test.mjs
 ├── security_spec.md
 ├── firebase-applet-config.json
 ├── server.ts
@@ -423,7 +431,7 @@ The repository contains a security specification, but the checklist above should
 
 ## 🧭 Possible next steps
 
-- Add automated tests for Firestore rules and server authorisation.
+- Expand automated coverage for Express API authorization and Care Circle workflows.
 - Add a documented production deployment workflow.
 - Complete end-to-end verification of multi-member Care Circle sharing.
 - Add monitoring for notification delivery and AI integration failures.
