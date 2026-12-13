@@ -16,6 +16,26 @@
 
 ---
 
+## 📑 Contents
+
+- [About ELDERCARE AI](#-about-eldercare-ai)
+- [The problem](#-the-problem)
+- [Key features](#-key-features)
+- [Care Circle access matrix](#-care-circle-access-at-a-glance)
+- [System architecture](#-how-the-system-works)
+- [Technology stack](#-technology-stack)
+- [Authentication and security](#-authentication-and-security)
+- [Demo SOS safety note](#-important-demo-sos-is-not-emergency-dispatch)
+- [Getting started](#-getting-started)
+- [Build and run](#-build-and-run)
+- [Server API](#-server-api)
+- [Validation checklist](#-validation-checklist)
+- [Prototype scope and limitations](#-prototype-scope-and-limitations)
+- [Contributing](#-contributing)
+- [License](#-license)
+
+---
+
 ## 💙 About ELDERCARE AI
 
 **ELDERCARE AI** is a mobile-first elderly care and medication management prototype that brings elderly users, caretakers, and family members into a shared **Care Circle**.
@@ -69,6 +89,41 @@ ELDERCARE AI brings these workflows into one shared workspace so that the elderl
 - Synchronise shared member information and access permissions.
 - Apply role-aware access controls to medication, appointment, dose, SOS, and routine records.
 
+### 🧭 Care Circle access at a glance
+
+The table below summarises the intended role permissions documented in `security_spec.md` and implemented through the Firestore rules. It is a quick reference; the rules remain the source of truth for individual operations.
+
+| Area | Owner / Caretaker | Family | Elderly |
+|---|---|---|---|
+| Medication records | Create, read, update, delete | Read only | View schedule |
+| Dose tracking | Record doses and manage missed-dose alerts | Read only | Log or undo own pending/taken doses only |
+| Doctor appointments | Create, read, update, delete | Read only | View appointments |
+| Care Circle profile | Manage care profile, including clinical fields | Update permitted contact and notification fields only | No clinical profile edits |
+| Demo SOS events | Acknowledge and resolve | Acknowledge and resolve | Trigger a Demo SOS event |
+| AI routines | Governed by the configured role rules | Save and delete routines | Read assigned routines |
+
+**Important permission boundaries:** elderly users cannot overwrite missed/skipped dose logs or change missed-dose alert acknowledgement. Family members cannot modify clinical demographics such as the resident's name, age, blood type, or allergies. Invitation acceptance is bound to the invited role and, where configured, the invited email.
+
+### 🗂️ Care data model
+
+Care records are grouped under a Care Circle rather than being stored as one global shared dataset.
+
+```text
+users/{userId}
+circleInvites/{inviteCode}
+
+careCircles/{circleId}
+├── members/{memberUid}
+├── medications/{medicationId}
+├── doseLogs/{logId}
+├── appointments/{appointmentId}
+├── sosEvents/{sosId}
+├── notificationLogs/{logId}
+└── aiRoutines/{routineId}
+```
+
+This structure keeps the resident's care information scoped to its parent Care Circle. Firestore rules check verified identity, membership, and role-specific permissions on the relevant paths.
+
 ### 🔔 Alerts and AI assistance
 
 - Track notification delivery status.
@@ -83,18 +138,10 @@ ELDERCARE AI brings these workflows into one shared workspace so that the elderl
 
 The diagram below describes the current application architecture at a high level.
 
-```mermaid
-flowchart TD
-    U["Elderly user / Caretaker / Family"] --> UI["React + TypeScript dashboards"]
-    UI --> AUTH["Firebase Authentication<br/>Google sign-in"]
-    UI <--> FS["Cloud Firestore<br/>Care Circle data"]
-    FS --- RULES["Firestore Security Rules<br/>Verified identity + role checks"]
-    UI --> API["Express + TypeScript API"]
-    API --> VERIFY["Firebase ID token verification<br/>Care Circle authorisation + rate limits"]
-    VERIFY --> AI["Gemini API<br/>Optional health routine generation"]
-    VERIFY --> MAIL["SMTP provider<br/>Optional email notifications"]
-    FS --> DATA["Medications · Dose logs<br/>Appointments · SOS demo events<br/>Members · Invites · AI routines"]
-```
+<div align="center">
+  <img src="assets/eldercare-architecture.svg" alt="ELDERCARE AI Care Circle architecture showing the three user roles, React dashboards, Firebase Authentication, Cloud Firestore, Express API, and optional Gemini and SMTP integrations" width="100%" />
+  <sub>High-level architecture of the current application. Gemini and SMTP are optional integrations.</sub>
+</div>
 
 ## 🧰 Technology stack
 
