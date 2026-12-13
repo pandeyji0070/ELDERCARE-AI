@@ -457,3 +457,256 @@ test("pending invitations are visible only to the invited email or the Care Circ
   await assertSucceeds(getDoc(inviteRef));
   await assertFails(getDoc(doc(unrelatedDb, "circleInvites", "INVITE123")));
 });
+
+
+const LIFECYCLE_CIRCLE_ID = "circle_lifecycle";
+const LIFECYCLE_INVITE_CODE = "JOINFLOW1";
+const INVITEE = {
+  uid: "lifecycle_family_01",
+  email: "lifecycle.family@example.test",
+};
+
+function lifecycleCircleRef(db, circleId = LIFECYCLE_CIRCLE_ID) {
+  return doc(db, "careCircles", circleId);
+}
+
+function lifecycleMemberRef(db, uid, circleId = LIFECYCLE_CIRCLE_ID) {
+  return doc(db, "careCircles", circleId, "members", uid);
+}
+
+function lifecycleCircleData(ownerUid = USERS.owner.uid) {
+  return {
+    ownerId: ownerUid,
+    elderName: "Lifecycle Resident",
+    elderAge: 74,
+    elderPhone: "+1-555-0130",
+    bloodType: "O+",
+    allergies: "None recorded",
+    emergencyContactName: "Lifecycle Owner",
+    emergencyContactPhone: "+1-555-0131",
+    notificationEmail: "lifecycle@example.test",
+    emailAlertsEnabled: true,
+    missedDoseThresholdMinutes: 30,
+    memberUids: [ownerUid],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+async function createLifecycleCircle(ownerDb) {
+  await setDoc(lifecycleCircleRef(ownerDb), lifecycleCircleData());
+
+  await setDoc(lifecycleMemberRef(ownerDb, USERS.owner.uid), {
+    uid: USERS.owner.uid,
+    circleId: LIFECYCLE_CIRCLE_ID,
+    ownerId: USERS.owner.uid,
+    displayName: "Lifecycle Owner",
+    role: "caretaker",
+    addedBy: USERS.owner.uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+function lifecycleInviteData() {
+  return {
+    inviteCode: LIFECYCLE_INVITE_CODE,
+    circleId: LIFECYCLE_CIRCLE_ID,
+    ownerId: USERS.owner.uid,
+    elderName: "Lifecycle Resident",
+    invitedRole: "family",
+    invitedEmail: INVITEE.email,
+    status: "pending",
+    createdBy: USERS.owner.uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+test("Care Circle onboarding creates an owner-only circle and owner membership", async () => {
+  const ownerDb = signedIn(USERS.owner);
+  const outsiderDb = signedIn(USERS.outsider);
+
+  await assertSucceeds(setDoc(
+    lifecycleCircleRef(ownerDb),
+    lifecycleCircleData()
+  ));
+  await assertSucceeds(setDoc(
+    lifecycleMemberRef(ownerDb, USERS.owner.uid),
+    {
+      uid: USERS.owner.uid,
+      circleId: LIFECYCLE_CIRCLE_ID,
+      ownerId: USERS.owner.uid,
+      displayName: "Lifecycle Owner",
+      role: "caretaker",
+      addedBy: USERS.owner.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }
+  ));
+
+  const circleSnapshot = await getDoc(lifecycleCircleRef(ownerDb));
+  const memberSnapshot = await getDoc(lifecycleMemberRef(ownerDb, USERS.owner.uid));
+
+  assert.equal(circleSnapshot.data()?.ownerId, USERS.owner.uid);
+  assert.deepEqual(circleSnapshot.data()?.memberUids, [USERS.owner.uid]);
+  assert.equal(memberSnapshot.data()?.role, "caretaker");
+
+  await assertFails(setDoc(
+    lifecycleCircleRef(outsiderDb, "circle_poisoned"),
+    {
+      ...lifecycleCircleData(USERS.outsider.uid),
+      memberUids: [USERS.outsider.uid, USERS.owner.uid],
+    }
+  ));
+});
+
+test("Care Circle lifecycle creates an email-bound invite, joins, links the profile, and enforces family access", async () => {
+  const ownerDb = signedIn(USERS.owner);
+  const outsiderDb = signedIn(USERS.outsider);
+  const inviteeDb = testEnv.authenticatedContext(INVITEE.uid, {
+    email: INVITEE.email,
+    email_verified: true,
+  }).firestore();
+  const inviteRef = doc(ownerDb, "circleInvites", LIFECYCLE_INVITE_CODE);
+  const memberRef = lifecycleMemberRef(inviteeDb, INVITEE.uid);
+
+  await createLifecycleCircle(ownerDb);
+
+  await assertSucceeds(setDoc(inviteRef, lifecycleInviteData()));
+  await assertFails(getDoc(doc(outsiderDb, "circleInvites", LIFECYCLE_INVITE_CODE)));
+  await assertSucceeds(getDoc(doc(inviteeDb, "circleInvites", LIFECYCLE_INVITE_CODE)));
+  await assertFails(getDoc(memberRef));
+
+  await assertSucceeds(setDoc(doc(inviteeDb, "users", INVITEE.uid), {
+    uid: INVITEE.uid,
+    displayName: "Lifecycle Family",
+    email: INVITEE.email,
+    activeRole: "elderly",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }));
+
+  const batch = writeBatch(inviteeDb);
+  batch.update(doc(inviteeDb, "circleInvites", LIFECYCLE_INVITE_CODE), {
+    status: "accepted",
+    acceptedByUid: INVITEE.uid,
+    acceptedByEmail: INVITEE.email,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(memberRef, {
+    uid: INVITEE.uid,
+    circleId: LIFECYCLE_CIRCLE_ID,
+    ownerId: USERS.owner.uid,
+    displayName: "Lifecycle Family",
+    role: "family",
+    addedBy: USERS.owner.uid,
+    inviteCode: LIFECYCLE_INVITE_CODE,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  await assertSucceeds(batch.commit());
+
+  await assertSucceeds(updateDoc(doc(inviteeDb, "users", INVITEE.uid), {
+    defaultCircleId: LIFECYCLE_CIRCLE_ID,
+    activeRole: "family",
+    updatedAt: serverTimestamp(),
+  }));
+
+  await assertSucceeds(updateDoc(lifecycleCircleRef(inviteeDb), {
+    memberUids: [USERS.owner.uid, INVITEE.uid],
+    updatedAt: serverTimestamp(),
+  }));
+
+  const joinedMember = await getDoc(memberRef);
+  const joinedProfile = await getDoc(doc(inviteeDb, "users", INVITEE.uid));
+  const joinedInvite = await getDoc(doc(inviteeDb, "circleInvites", LIFECYCLE_INVITE_CODE));
+  const joinedCircle = await getDoc(lifecycleCircleRef(inviteeDb));
+
+  assert.equal(joinedMember.data()?.role, "family");
+  assert.equal(joinedProfile.data()?.defaultCircleId, LIFECYCLE_CIRCLE_ID);
+  assert.equal(joinedProfile.data()?.activeRole, "family");
+  assert.equal(joinedInvite.data()?.status, "accepted");
+  assert.deepEqual(joinedCircle.data()?.memberUids, [USERS.owner.uid, INVITEE.uid]);
+
+  const medication = doc(
+    ownerDb,
+    "careCircles",
+    LIFECYCLE_CIRCLE_ID,
+    "medications",
+    "lifecycle_medication"
+  );
+  await assertSucceeds(setDoc(medication, {
+    circleId: LIFECYCLE_CIRCLE_ID,
+    ownerId: USERS.owner.uid,
+    name: "Lifecycle medication",
+    dosage: "1 tablet",
+    scheduleTime: "08:00",
+    timeSlot: "morning",
+    withFood: false,
+    stockCount: 12,
+    active: true,
+    createdBy: USERS.owner.uid,
+    memberUids: [USERS.owner.uid, INVITEE.uid],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }));
+
+  await assertSucceeds(getDoc(doc(
+    inviteeDb,
+    "careCircles",
+    LIFECYCLE_CIRCLE_ID,
+    "medications",
+    "lifecycle_medication"
+  )));
+  await assertFails(updateDoc(doc(
+    inviteeDb,
+    "careCircles",
+    LIFECYCLE_CIRCLE_ID,
+    "medications",
+    "lifecycle_medication"
+  ), {
+    dosage: "2 tablets",
+    updatedAt: serverTimestamp(),
+  }));
+});
+
+test("revoked Care Circle invitations cannot be redeemed or replayed", async () => {
+  const ownerDb = signedIn(USERS.owner);
+  const inviteeDb = testEnv.authenticatedContext(INVITEE.uid, {
+    email: INVITEE.email,
+    email_verified: true,
+  }).firestore();
+  const inviteRef = doc(ownerDb, "circleInvites", LIFECYCLE_INVITE_CODE);
+
+  await createLifecycleCircle(ownerDb);
+  await assertSucceeds(setDoc(inviteRef, lifecycleInviteData()));
+  await assertSucceeds(updateDoc(inviteRef, {
+    status: "revoked",
+    updatedAt: serverTimestamp(),
+  }));
+
+  await assertFails(getDoc(doc(inviteeDb, "circleInvites", LIFECYCLE_INVITE_CODE)));
+
+  const batch = writeBatch(inviteeDb);
+  batch.update(doc(inviteeDb, "circleInvites", LIFECYCLE_INVITE_CODE), {
+    status: "accepted",
+    acceptedByUid: INVITEE.uid,
+    acceptedByEmail: INVITEE.email,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(lifecycleMemberRef(inviteeDb, INVITEE.uid), {
+    uid: INVITEE.uid,
+    circleId: LIFECYCLE_CIRCLE_ID,
+    ownerId: USERS.owner.uid,
+    displayName: "Lifecycle Family",
+    role: "family",
+    addedBy: USERS.owner.uid,
+    inviteCode: LIFECYCLE_INVITE_CODE,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  await assertFails(batch.commit());
+});
