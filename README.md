@@ -186,7 +186,7 @@ Do not rely on this prototype as an emergency-response system. In a real emergen
 
 ### Prerequisites
 
-- Node.js **22.18 or later** (satisfies the Vite 8 requirement and enables Node's built-in TypeScript type stripping for the current production start script)
+- Node.js **24.12 or later** (satisfies the Vite 8 requirement and enables Node's built-in TypeScript type stripping for the current production start script)
 - npm
 - A Firebase project with Authentication and Cloud Firestore configured
 - A Google sign-in provider enabled in Firebase Authentication
@@ -391,7 +391,7 @@ The repository includes an emulator-based test suite for `firestore.rules`. It u
 
 ### Prerequisites
 
-- Node.js 22.18 or later
+- Node.js 24.12 or later
 - npm
 - Java JDK 21 or later (required by the current Firebase Emulator runtime)
 
