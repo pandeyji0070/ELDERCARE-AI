@@ -1,0 +1,56 @@
+name: Production deployment readiness
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "server.ts"
+      - "src/**"
+      - "scripts/smoke-production.mjs"
+      - "package.json"
+      - "firebase-applet-config.json"
+      - "vite.config.ts"
+      - ".github/workflows/deployment-readiness.yml"
+  push:
+    branches: [main]
+    paths:
+      - "server.ts"
+      - "src/**"
+      - "scripts/smoke-production.mjs"
+      - "package.json"
+      - "firebase-applet-config.json"
+      - "vite.config.ts"
+      - ".github/workflows/deployment-readiness.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-smoke:
+    name: Build and smoke-test production server
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.12.0"
+
+      - name: Install dependencies
+        run: npm install --no-package-lock
+
+      - name: Type-check application and server
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm run test:unit
+
+      - name: Build production frontend
+        run: npm run build
+
+      - name: Start production server and verify deployment contract
+        run: npm run test:production-smoke
