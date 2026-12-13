@@ -62,9 +62,10 @@ async function resetEmulatorEndpoint(
       const response = await request.delete(url, { timeout: 10_000 });
       if (response.ok()) return;
 
+      const status = response.status();
       const body = (await response.text()).slice(0, 300);
-      lastFailure = `HTTP ${response.status}: ${body}`;
-      if (response.status !== 429 && response.status < 500) break;
+      lastFailure = `HTTP ${status}: ${body}`;
+      if (status !== 429 && status < 500) break;
     } catch (error) {
       lastFailure = error instanceof Error ? error.message : String(error);
     }
