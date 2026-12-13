@@ -443,3 +443,17 @@ test("members cannot list private user profiles", async () => {
   const ownerDb = signedIn(USERS.owner);
   await assertFails(getDocs(collection(ownerDb, "users")));
 });
+
+test("pending invitations are visible only to the invited email or the Care Circle owner", async () => {
+  await seedInvite();
+
+  const invitedDb = testEnv.authenticatedContext("new_family_01", {
+    email: "new.family@example.test",
+    email_verified: true,
+  }).firestore();
+  const unrelatedDb = signedIn(USERS.outsider);
+  const inviteRef = doc(invitedDb, "circleInvites", "INVITE123");
+
+  await assertSucceeds(getDoc(inviteRef));
+  await assertFails(getDoc(doc(unrelatedDb, "circleInvites", "INVITE123")));
+});
