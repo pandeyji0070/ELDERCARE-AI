@@ -481,7 +481,7 @@ Bug reports, suggestions, and improvements are welcome.
 
 ## 📄 License
 
-A `LICENSE` file is not currently present in this repository. Add and confirm the project's intended license before redistributing or accepting external contributions.
+This project is licensed under the **MIT License**. See [LICENSE](LICENSE) for the full terms.
 
 ---
 
