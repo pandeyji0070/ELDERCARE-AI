@@ -1,0 +1,103 @@
+name: Deploy ELDERCARE AI to Cloud Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      enable_app_check_enforcement:
+        description: "Enable server-side App Check verification (only after real clients are passing App Check)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Build and deploy production service
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      AR_REPOSITORY: ${{ vars.AR_REPOSITORY }}
+      CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT: ${{ vars.CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT }}
+      VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ vars.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY }}
+      CLOUD_RUN_SECRETS: ${{ vars.CLOUD_RUN_SECRETS }}
+      APP_CHECK_ENFORCEMENT: ${{ inputs.enable_app_check_enforcement && 'true' || 'false' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Validate production environment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(GCP_PROJECT_ID GCP_REGION AR_REPOSITORY CLOUD_RUN_SERVICE GCP_WORKLOAD_IDENTITY_PROVIDER GCP_DEPLOY_SERVICE_ACCOUNT CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT)
+          for name in "${required[@]}"; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required production environment variable: $name"
+              exit 1
+            fi
+          done
+          if [[ "$APP_CHECK_ENFORCEMENT" == "true" && -z "$VITE_RECAPTCHA_ENTERPRISE_SITE_KEY" ]]; then
+            echo "::error::Cannot enforce App Check when VITE_RECAPTCHA_ENTERPRISE_SITE_KEY is empty."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud using Workload Identity Federation
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push immutable container image
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPOSITORY}/${CLOUD_RUN_SERVICE}:${GITHUB_SHA}"
+          if ! gcloud artifacts repositories describe "$AR_REPOSITORY" --location "$GCP_REGION" --project "$GCP_PROJECT_ID" >/dev/null 2>&1; then
+            gcloud artifacts repositories create "$AR_REPOSITORY" \
+              --repository-format=docker \
+              --location="$GCP_REGION" \
+              --project="$GCP_PROJECT_ID" \
+              --description="ELDERCARE AI production images"
+          fi
+          gcloud builds submit . \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --config cloudbuild.yaml \
+            --substitutions="_IMAGE=$IMAGE,_VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=$VITE_RECAPTCHA_ENTERPRISE_SITE_KEY"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Deploy immutable image to Cloud Run
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(
+            run deploy "$CLOUD_RUN_SERVICE"
+            --image "$IMAGE"
+            --region "$GCP_REGION"
+            --project "$GCP_PROJECT_ID"
+            --platform managed
+            --port 8080
+            --allow-unauthenticated
+            --service-account "$CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT"
+            --set-env-vars "APP_CHECK_ENFORCEMENT=$APP_CHECK_ENFORCEMENT"
+            --quiet
+          )
+          if [[ -n "$CLOUD_RUN_SECRETS" ]]; then
+            args+=(--set-secrets "$CLOUD_RUN_SECRETS")
+          fi
+          gcloud "${args[@]}"
+          gcloud run services describe "$CLOUD_RUN_SERVICE" \
+            --region "$GCP_REGION" --project "$GCP_PROJECT_ID" \
+            --format="value(status.url)"
