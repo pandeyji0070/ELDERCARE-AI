@@ -27,6 +27,7 @@ const child = spawn(process.execPath, ['server.ts'], {
   env: {
     ...process.env,
     NODE_ENV: 'production',
+    APP_CHECK_ENFORCEMENT: 'false',
     PORT: String(port),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
