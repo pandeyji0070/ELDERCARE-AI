@@ -68,7 +68,7 @@ try {
   assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(health.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(health.headers.get('x-powered-by'), null);
-  assert.equal(health.headers.get('x-request-id'), null, 'missing request ID will be checked below');
+  assert.match(health.headers.get('x-request-id') || '', /^[a-f0-9-]{36}$/i);
 
   const healthWithRequestId = await fetch(`${baseUrl}/api/health`, {
     headers: { 'x-request-id': 'release-smoke-2026' },
