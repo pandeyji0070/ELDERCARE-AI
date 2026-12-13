@@ -83,11 +83,30 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
           NODE
 
+      - name: Preview npm's proposed dependency remediation
+        shell: bash
+        run: |
+          npm audit fix --dry-run --json > npm-audit-fix-preview.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+
+          const preview = JSON.parse(fs.readFileSync('npm-audit-fix-preview.json', 'utf8'));
+          console.log('NPM AUDIT FIX DRY-RUN SUMMARY');
+          console.log(JSON.stringify({
+            added: preview.added,
+            removed: preview.removed,
+            changed: preview.changed,
+            audit: preview.audit?.metadata?.vulnerabilities,
+          }, null, 2));
+          NODE
+
       - name: Upload full npm audit JSON
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: npm-audit-report
-          path: npm-audit.json
+          path: |
+            npm-audit.json
+            npm-audit-fix-preview.json
           if-no-files-found: ignore
           retention-days: 14
