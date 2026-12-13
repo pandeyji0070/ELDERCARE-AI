@@ -47,3 +47,7 @@ jobs:
 
       - name: Validate Terraform configuration
         run: terraform validate
+
+      - name: Build production container
+        working-directory: .
+        run: docker build --tag eldercare-ai:ci .
