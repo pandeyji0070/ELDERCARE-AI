@@ -112,7 +112,7 @@ jobs:
           NODE
 
       - name: Install the audited lockfile
-        run: npm ci --ignore-scripts
+        run: npm install --ignore-scripts
 
       - name: Verify Firebase CLI and Firestore Emulator after compatible fixes
         run: |
