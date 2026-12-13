@@ -57,7 +57,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run browser tests against Auth and Firestore Emulators
-        run: firebase emulators:exec --only auth,firestore --project demo-eldercare-e2e "npm run test:e2e"
+        run: npx firebase emulators:exec --only auth,firestore --project demo-eldercare-e2e "npm run test:e2e"
 
       - name: Upload Playwright report on failure
         if: failure()
