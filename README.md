@@ -16,6 +16,26 @@
 
 ---
 
+## 📑 Contents
+
+- [About ELDERCARE AI](#-about-eldercare-ai)
+- [The problem](#-the-problem)
+- [Key features](#-key-features)
+- [Care Circle access matrix](#-care-circle-access-at-a-glance)
+- [System architecture](#-how-the-system-works)
+- [Technology stack](#-technology-stack)
+- [Authentication and security](#-authentication-and-security)
+- [Demo SOS safety note](#-important-demo-sos-is-not-emergency-dispatch)
+- [Getting started](#-getting-started)
+- [Build and run](#-build-and-run)
+- [Server API](#-server-api)
+- [Validation checklist](#-validation-checklist)
+- [Prototype scope and limitations](#-prototype-scope-and-limitations)
+- [Contributing](#-contributing)
+- [License](#-license)
+
+---
+
 ## 💙 About ELDERCARE AI
 
 **ELDERCARE AI** is a mobile-first elderly care and medication management prototype that brings elderly users, caretakers, and family members into a shared **Care Circle**.
@@ -83,6 +103,26 @@ The table below summarises the intended role permissions documented in `security
 | AI routines | Governed by the configured role rules | Save and delete routines | Read assigned routines |
 
 **Important permission boundaries:** elderly users cannot overwrite missed/skipped dose logs or change missed-dose alert acknowledgement. Family members cannot modify clinical demographics such as the resident's name, age, blood type, or allergies. Invitation acceptance is bound to the invited role and, where configured, the invited email.
+
+### 🗂️ Care data model
+
+Care records are grouped under a Care Circle rather than being stored as one global shared dataset.
+
+```text
+users/{userId}
+circleInvites/{inviteCode}
+
+careCircles/{circleId}
+├── members/{memberUid}
+├── medications/{medicationId}
+├── doseLogs/{logId}
+├── appointments/{appointmentId}
+├── sosEvents/{sosId}
+├── notificationLogs/{logId}
+└── aiRoutines/{routineId}
+```
+
+This structure keeps the resident's care information scoped to its parent Care Circle. Firestore rules check verified identity, membership, and role-specific permissions on the relevant paths.
 
 ### 🔔 Alerts and AI assistance
 
