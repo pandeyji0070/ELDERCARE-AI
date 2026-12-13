@@ -272,7 +272,7 @@ test("a verified user can read only their own private profile", async () => {
 
   await assertSucceeds(getDoc(doc(ownerDb, "users", USERS.owner.uid)));
   await assertFails(getDoc(doc(familyDb, "users", USERS.owner.uid)));
-  await assertFails(getDoc(doc(familyDb, "careCircles", CIRCLE_ID, "members", USERS.outsider.uid)));
+  await assertFails(getDoc(doc(familyDb, "users", USERS.outsider.uid)));
 });
 
 test("Care Circle members can read shared medication, but outsiders cannot", async () => {
@@ -362,19 +362,25 @@ test("elderly users may create a confirmed Demo SOS event only", async () => {
 test("family can acknowledge an active Demo SOS; a resolved event cannot be reopened", async () => {
   const familyDb = signedIn(USERS.family);
 
-  await assertSucceeds(setDoc(sosRef(familyDb, "sos_active"), sosData()));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(sosRef(db, "sos_active"), {
+      ...sosData("active_demo"),
+      triggeredByUid: USERS.elderly.uid,
+      acknowledgedBy: "",
+    });
+    await setDoc(sosRef(db, "sos_resolved"), {
+      ...sosData("resolved"),
+      triggeredByUid: USERS.elderly.uid,
+      acknowledgedBy: "Caretaker",
+    });
+  });
+
   await assertSucceeds(updateDoc(sosRef(familyDb, "sos_active"), {
     status: "acknowledged",
     acknowledgedBy: "Family member",
     updatedAt: serverTimestamp(),
   }));
-
-  await testEnv.withSecurityRulesDisabled(async (context) => {
-    await setDoc(sosRef(context.firestore(), "sos_resolved"), {
-      ...sosData("resolved"),
-      acknowledgedBy: "Caretaker",
-    });
-  });
 
   await assertFails(updateDoc(sosRef(familyDb, "sos_resolved"), {
     status: "active_demo",
