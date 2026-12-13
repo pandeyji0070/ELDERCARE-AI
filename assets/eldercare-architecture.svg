@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980" role="img" aria-labelledby="title desc">
+<title id="title">ELDERCARE AI — Care Circle architecture</title>
+<desc id="desc">Elderly, caretaker, and family users access role-specific React dashboards. Firebase Authentication verifies identity. Firestore stores shared Care Circle records under security rules. An Express API verifies Firebase ID tokens and optionally calls Gemini and SMTP services.</desc>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#082c37"/><stop offset="1" stop-color="#123f4a"/></linearGradient>
+  <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ce3cb"/><stop offset="1" stop-color="#48b99c"/></linearGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe7b2"/><stop offset="1" stop-color="#ecc16f"/></linearGradient>
+  <linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#174b54"/><stop offset="1" stop-color="#103a46"/></linearGradient>
+  <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse"><path d="M42 0H0V42" fill="none" stroke="#c5f4e7" stroke-opacity=".07"/></pattern>
+  <marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M0 0L12 6 0 12z" fill="#9de7d2"/></marker>
+  <marker id="arrowGold" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M0 0L12 6 0 12z" fill="#f3d58d"/></marker>
+  <filter id="shadow"><feGaussianBlur stdDeviation="16"/></filter>
+</defs>
+<rect width="1600" height="980" rx="30" fill="url(#bg)"/>
+<rect width="1600" height="980" rx="30" fill="url(#grid)"/>
+<ellipse cx="250" cy="250" rx="400" ry="310" fill="#3cbf9b" opacity=".10" filter="url(#shadow)"/>
+<ellipse cx="1350" cy="650" rx="400" ry="300" fill="#75cfbb" opacity=".08" filter="url(#shadow)"/>
+<g font-family="Inter,Segoe UI,Arial,sans-serif">
+  <text x="90" y="90" font-size="43" font-weight="800" fill="#f4fffb">ELDERCARE AI</text>
+  <text x="92" y="130" font-size="21" fill="#b9e9dc">CARE CIRCLE · APPLICATION ARCHITECTURE</text>
+  <rect x="1190" y="65" width="320" height="56" rx="28" fill="#1f5a57" stroke="#a8e8d7" stroke-width="1.5"/>
+  <text x="1350" y="100" text-anchor="middle" font-size="17" font-weight="700" letter-spacing="1.2" fill="#dbf8ed">ROLE-BASED ACCESS</text>
+
+  <!-- Users -->
+  <text x="90" y="195" font-size="15" font-weight="700" letter-spacing="2" fill="#8bdac6">01  PEOPLE IN THE CARE CIRCLE</text>
+  <g>
+    <rect x="90" y="220" width="430" height="116" rx="20" fill="url(#card)" stroke="#65cbb0" stroke-width="2"/>
+    <circle cx="145" cy="278" r="29" fill="#235e61"/><path d="M145 260a11 11 0 1 0 0 22 11 11 0 0 0 0-22M124 305q4-18 21-18t21 18" fill="none" stroke="#c9f5e8" stroke-width="3" stroke-linecap="round"/>
+    <text x="195" y="270" font-size="25" font-weight="700" fill="#fff">Elderly user</text>
+    <text x="195" y="302" font-size="17" fill="#b9ddd4">Daily schedule · Own dose logging · Demo SOS</text>
+  </g>
+  <g>
+    <rect x="585" y="220" width="430" height="116" rx="20" fill="url(#card)" stroke="#65cbb0" stroke-width="2"/>
+    <circle cx="640" cy="278" r="29" fill="#235e61"/><path d="M640 259v38M621 278h38M628 266l24 24M652 266l-24 24" stroke="#c9f5e8" stroke-width="3" stroke-linecap="round"/>
+    <text x="690" y="270" font-size="25" font-weight="700" fill="#fff">Caretaker</text>
+    <text x="690" y="302" font-size="17" fill="#b9ddd4">Medication management · Appointments · Alerts</text>
+  </g>
+  <g>
+    <rect x="1080" y="220" width="430" height="116" rx="20" fill="url(#card)" stroke="#65cbb0" stroke-width="2"/>
+    <circle cx="1135" cy="278" r="29" fill="#235e61"/><path d="M1124 271a10 10 0 1 1 20 0M1117 303q2-18 17-18t18 18" fill="none" stroke="#c9f5e8" stroke-width="3" stroke-linecap="round"/>
+    <text x="1185" y="270" font-size="25" font-weight="700" fill="#fff">Family</text>
+    <text x="1185" y="302" font-size="17" fill="#b9ddd4">Adherence reports · Care Circle · Notifications</text>
+  </g>
+
+  <!-- User to app -->
+  <path d="M305 338V395H800V430M800 395V430M1295 338V395H800" fill="none" stroke="#9de7d2" stroke-width="3.5" marker-end="url(#arrow)"/>
+  <text x="90" y="425" font-size="15" font-weight="700" letter-spacing="2" fill="#8bdac6">02  APPLICATION LAYER</text>
+  <rect x="420" y="445" width="760" height="118" rx="22" fill="#1b5756" stroke="#9de7d2" stroke-width="2.5"/>
+  <rect x="455" y="472" width="62" height="62" rx="17" fill="#e3f8ee"/>
+  <path d="M470 490h32v25h-32zM476 483h20v7h-20z" fill="none" stroke="#176050" stroke-width="3" stroke-linejoin="round"/>
+  <text x="545" y="493" font-size="30" font-weight="700" fill="#fff">React + TypeScript dashboards</text>
+  <text x="545" y="529" font-size="18" fill="#c0e9df">Role-specific views · Care workflows · PDF reports</text>
+
+  <!-- Identity and data -->
+  <path d="M620 563V620" stroke="#9de7d2" stroke-width="3.5" marker-end="url(#arrow)"/>
+  <path d="M980 563V620" stroke="#9de7d2" stroke-width="3.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="300" y="635" width="440" height="155" rx="22" fill="#123b50" stroke="#82cbe8" stroke-width="2"/>
+    <circle cx="350" cy="685" r="23" fill="#1d5368" stroke="#9bdcf4" stroke-width="2"/>
+    <path d="M350 670a8 8 0 1 0 0 16 8 8 0 0 0 0-16M335 705q2-14 15-14t15 14" fill="none" stroke="#d8f5ff" stroke-width="2.5"/>
+    <text x="395" y="683" font-size="25" font-weight="700" fill="#fff">Firebase Authentication</text>
+    <text x="395" y="718" font-size="17" fill="#b8d9e9">Google sign-in · Verified identity</text>
+    <text x="330" y="762" font-size="15" fill="#8db9ce">Identity tokens used for server-side requests</text>
+  </g>
+  <g>
+    <rect x="860" y="635" width="440" height="155" rx="22" fill="#174f4d" stroke="#8cdbc4" stroke-width="2"/>
+    <circle cx="910" cy="685" r="23" fill="#235f58" stroke="#a9eed9" stroke-width="2"/>
+    <ellipse cx="910" cy="678" rx="14" ry="6" fill="none" stroke="#e0fff2" stroke-width="2.3"/><path d="M896 678v20q14 11 28 0v-20M896 687q14 10 28 0" fill="none" stroke="#e0fff2" stroke-width="2.3"/>
+    <text x="955" y="683" font-size="25" font-weight="700" fill="#fff">Cloud Firestore</text>
+    <text x="955" y="718" font-size="17" fill="#c1e8db">Care Circle data · Live subscriptions</text>
+    <text x="890" y="762" font-size="15" fill="#8fc9b7">Rules enforce verified membership and role access</text>
+  </g>
+  <path d="M740 710H850" stroke="#9de7d2" stroke-width="3.5" marker-end="url(#arrow)"/>
+  <text x="795" y="697" text-anchor="middle" font-size="12" font-weight="700" fill="#bcebdc">AUTHORISED</text>
+
+  <!-- API / external services row -->
+  <path d="M800 790V825" stroke="#f3d58d" stroke-width="3.5" marker-end="url(#arrowGold)"/>
+  <rect x="300" y="838" width="1000" height="92" rx="20" fill="#3b4b46" stroke="#f1d58f" stroke-width="2"/>
+  <text x="345" y="875" font-size="23" font-weight="700" fill="#fff">Express API</text>
+  <text x="345" y="905" font-size="16" fill="#e3ddc7">Firebase ID-token verification · Care Circle authorisation · Rate limits</text>
+  <path d="M1300 883H1350V790" fill="none" stroke="#f3d58d" stroke-width="3" marker-end="url(#arrowGold)"/>
+  <g>
+    <rect x="1330" y="610" width="180" height="80" rx="16" fill="#214b4d" stroke="#8edbc9" stroke-width="1.5"/>
+    <text x="1420" y="644" text-anchor="middle" font-size="19" font-weight="700" fill="#f5fffb">Gemini</text>
+    <text x="1420" y="670" text-anchor="middle" font-size="13" fill="#b6dace">Optional AI routines</text>
+    <rect x="1330" y="710" width="180" height="80" rx="16" fill="#214b4d" stroke="#8edbc9" stroke-width="1.5"/>
+    <text x="1420" y="744" text-anchor="middle" font-size="19" font-weight="700" fill="#f5fffb">SMTP</text>
+    <text x="1420" y="770" text-anchor="middle" font-size="13" fill="#b6dace">Optional email alerts</text>
+  </g>
+  <path d="M1300 855H1320V650H1328M1320 750H1328" fill="none" stroke="#f3d58d" stroke-width="2.5" marker-end="url(#arrowGold)"/>
+
+  <rect x="90" y="950" width="1420" height="1" fill="url(#teal)"/>
+</g>
+</svg>
