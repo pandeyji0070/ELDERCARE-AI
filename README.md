@@ -32,6 +32,7 @@
 - [Application unit tests](#-application-unit-tests)
 - [Automated Firestore security-rule tests](#-automated-firestore-security-rule-tests)
 - [Validation checklist](#-validation-checklist)
+- [Production readiness](#production-readiness)
 - [Prototype scope and limitations](#-prototype-scope-and-limitations)
 - [Contributing](#-contributing)
 - [License](#-license)
@@ -427,6 +428,12 @@ The current suite covers:
 
 A GitHub Actions workflow runs this suite when relevant rules, test, Firebase configuration, or package files change.
 
+## Production readiness
+
+See [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) for the production Google OAuth checklist, distinct test-account verification, hosting configuration, health checks, structured request logs, and external steps that cannot be completed by emulator CI.
+
+The repository now includes a mobile-browser test and a production-server smoke workflow. These checks do not deploy the app or validate real Google accounts.
+
 ## 🧪 Validation checklist
 
 Before a demo or deployment, verify the following using test accounts and synthetic data:
@@ -458,10 +465,10 @@ The repository contains a security specification, but the checklist above should
 
 ## 🧭 Possible next steps
 
-- Expand automated coverage for Express API authorization and Care Circle workflows.
-- Add a documented production deployment workflow.
-- Complete end-to-end verification of multi-member Care Circle sharing.
-- Add monitoring for notification delivery and AI integration failures.
+- Verify production Google OAuth with separate, verified owner, caretaker, and family test accounts.
+- Deploy to a selected hosting provider after production secrets, Firestore rules, backups, and DNS/TLS are configured.
+- Connect structured server logs to a monitored log sink and configure alerts for elevated 5xx rates and latency.
+- Evaluate Firebase App Check and only enforce it after production traffic metrics have been reviewed.
 - Review accessibility and usability with elderly users and caretakers.
 
 ## 🤝 Contributing

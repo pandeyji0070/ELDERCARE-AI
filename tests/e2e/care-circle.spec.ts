@@ -174,3 +174,45 @@ test('owner invite is email-restricted and the invited family account receives a
     ]);
   }
 });
+
+test('mobile owner can switch dashboard roles using the fixed bottom navigation', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    baseURL: 'http://127.0.0.1:4173',
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 2,
+  });
+  const page = await context.newPage();
+
+  try {
+    await signInWithGoogle(page, 'mobile.owner.e2e@example.test', 'Mobile E2E Owner');
+
+    const mobileNav = page.getByRole('navigation', {
+      name: 'Mobile dashboard navigation',
+    });
+    await expect(mobileNav).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Dashboard role selector' })
+    ).toHaveCount(0);
+
+    await expect(mobileNav.getByRole('button', { name: 'Elderly' })).toBeVisible();
+    await expect(mobileNav.getByRole('button', { name: 'Caretaker' })).toBeVisible();
+    await expect(mobileNav.getByRole('button', { name: 'Family & AI' })).toBeVisible();
+    await expect(mobileNav.getByRole('button', { name: 'SOS Demo' })).toBeVisible();
+
+    await mobileNav.getByRole('button', { name: 'Caretaker' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Medication Schedule & Care Triage' })
+    ).toBeVisible();
+
+    await mobileNav.getByRole('button', { name: 'Family & AI' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Adherence Analytics, Alerts & AI Routine' })
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
