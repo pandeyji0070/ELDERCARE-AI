@@ -45,7 +45,7 @@ Before deploying the Node.js service:
 - Confirm a backup/restore procedure, retention policy, access review, incident owner, and user-support contact before loading any real care data.
 - Treat Demo SOS as an in-app demonstration only; it does not contact emergency services.
 
-The new production readiness workflow validates the production server locally in CI. It does not deploy to a hosting provider because no production target, deployment credentials, or approval gate has been configured in this repository.
+The production readiness workflow validates the production server locally in CI. A manual Google Cloud Run deployment path is now included in `.github/workflows/deploy-cloud-run.yml`; it remains disabled until the GitHub `production` environment and Google Cloud Workload Identity settings are configured. It deploys only on an explicit workflow dispatch.
 
 ## Monitoring and incident response
 
@@ -55,14 +55,43 @@ This is deliberately provider-neutral. Configure the hosting platform to retain 
 
 Do not log authorization headers, Firebase ID tokens, request bodies, email contents, medication details, query strings, or other health/identity data. The request logger excludes these fields. Route-specific application errors continue to emit their own error events; review the log retention and access policy before connecting logs to an external monitoring vendor.
 
-Firebase App Check is a recommended additional abuse-control layer, complementary to Authentication and Firestore Rules. For a web deployment, register the web app with an appropriate reCAPTCHA Enterprise provider, observe App Check metrics first, and only enable enforcement after legitimate production traffic is verified. Never commit an App Check debug token or ship the debug provider in the production build.
+Firebase App Check is now wired into the client and optional custom API verification:
+
+- Register the Firebase web app in **App Check**, select **reCAPTCHA Enterprise**, and copy the public site key.
+- Set `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` in the GitHub `production` environment before building/deploying. It is a public site key, not a secret.
+- The Firebase client initializes App Check before Auth/Firestore and automatically refreshes tokens. Emulator runs deliberately skip App Check.
+- Authenticated Express API calls send `X-Firebase-AppCheck`. The server verifies it with the Firebase Admin SDK when `APP_CHECK_ENFORCEMENT=true`; `/api/health` remains available to liveness probes.
+- First deploy with enforcement off. Review App Check metrics and validate real users; only then enable enforcement in a separate manual Cloud Run deployment. Firestore enforcement is a separate Firebase Console setting and must be enabled there after reviewing metrics.
+- Never commit an App Check debug token or ship the debug provider in the production build.
+
+The repository now includes a Cloud Run Docker build/deploy workflow and Terraform alert policies for 5xx responses and high request latency. These are infrastructure definitions, not live resources until an authorized project owner configures the GitHub environment and applies them.
+
+### Cloud Run prerequisites
+
+Configure a GitHub Actions environment named `production` and add required reviewers before enabling deployment. Add these environment variables:
+
+- `GCP_PROJECT_ID`, `GCP_REGION`, `AR_REPOSITORY`, `CLOUD_RUN_SERVICE`
+- `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`, `CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT`
+- Optional: `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`, `CLOUD_RUN_SECRETS`, `APP_CHECK_ENFORCEMENT`
+
+Set up Workload Identity Federation so the GitHub repository/environment can impersonate the deploy service account. Grant it the permissions needed to submit Cloud Build jobs, push to Artifact Registry, deploy Cloud Run, and act as the runtime service account. Grant the runtime service account the Firebase App Check Token Verifier role when App Check enforcement is enabled. Configure the Cloud Build service account to write to the Artifact Registry repository.
+
+The deployment workflow is manual-only and does not run on every push. It builds an immutable image tagged with the Git commit SHA and deploys it to Cloud Run. Configure optional application secrets as Secret Manager references in `CLOUD_RUN_SECRETS`; never put secret values in GitHub variables or the image.
+
+### Monitoring and alerts
+
+Cloud Run exports request-count and latency metrics to Cloud Monitoring automatically. The Terraform in `infra/monitoring` creates an alert for any 5xx traffic sustained over a five-minute alignment window and a second alert for p99 request latency above 2 seconds. An email notification channel is created when `notification_email` is supplied; otherwise alerts still create incidents in Cloud Monitoring but do not send email.
+
+Run `terraform init`, `terraform plan`, and `terraform apply` from `infra/monitoring` with the correct project ID, service name, and an operations notification email. Confirm the policies and notification channel in Cloud Monitoring after apply. Review log-bucket retention and restrict access to logs because operational records must not contain medication or identity details.
 
 ## Still requiring external access
 
 - Real Google sign-in, account verification, and separate-account role testing.
 - Production Firestore rules deployment and a backup/restore drill.
 - Live SMTP and Gemini checks, if those features are enabled.
-- Production App Check registration, metrics review, and enforcement decision.
-- Hosting-provider deployment, DNS/TLS, secret configuration, log retention, and alert routing.
+- Production App Check registration, metrics review, and the enforcement decision in Firebase Console.
+- Explicit Cloud Run deployment after GitHub environment/WIF configuration, runtime service-account setup, DNS/TLS, and optional secret mapping.
+- Applying the Terraform monitoring policies and confirming a real notification channel delivers test alerts.
+- Real Google sign-in and the separate-account role test described above.
 
 These are intentionally not marked complete by emulator tests or CI.
