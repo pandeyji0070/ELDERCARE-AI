@@ -1,0 +1,49 @@
+name: Infrastructure configuration validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "infra/monitoring/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "cloudbuild.yaml"
+      - ".github/workflows/deploy-cloud-run.yml"
+      - ".github/workflows/infrastructure-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/monitoring/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "cloudbuild.yaml"
+      - ".github/workflows/deploy-cloud-run.yml"
+      - ".github/workflows/infrastructure-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    name: Format and validate monitoring configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: infra/monitoring
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize Terraform without a backend
+        run: terraform init -backend=false
+
+      - name: Validate Terraform configuration
+        run: terraform validate
