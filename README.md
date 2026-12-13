@@ -29,6 +29,7 @@
 - [Getting started](#-getting-started)
 - [Build and run](#-build-and-run)
 - [Server API](#-server-api)
+- [Automated Firestore security-rule tests](#-automated-firestore-security-rule-tests)
 - [Validation checklist](#-validation-checklist)
 - [Prototype scope and limitations](#-prototype-scope-and-limitations)
 - [Contributing](#-contributing)
@@ -322,8 +323,12 @@ Authenticated requests use a Firebase ID token in the `Authorization: Bearer <to
 
 ```text
 ELDERCARE-AI/
+├── .github/
+│   └── workflows/
+│       └── firestore-rules.yml
 ├── assets/
-│   └── eldercare-banner.svg
+│   ├── eldercare-banner.svg
+│   └── eldercare-architecture.svg
 ├── src/
 │   ├── assets/images/          # App profile images
 │   ├── components/
@@ -344,7 +349,10 @@ ELDERCARE-AI/
 │   ├── index.css
 │   └── types.ts
 ├── .env.example
+├── firebase.json
 ├── firestore.rules
+├── tests/
+│   └── firestore-rules.test.mjs
 ├── security_spec.md
 ├── firebase-applet-config.json
 ├── server.ts
@@ -352,6 +360,45 @@ ELDERCARE-AI/
 ├── tsconfig.json
 └── vite.config.ts
 ```
+
+## 🧪 Automated Firestore security-rule tests
+
+The repository includes an emulator-based test suite for `firestore.rules`. It uses a demo Firebase project ID and the local Firestore Emulator, so these tests do **not** read or modify production Firestore data.
+
+### Prerequisites
+
+- Node.js 22.18 or later
+- npm
+- Java JDK 21 or later (required by the current Firebase Emulator runtime)
+
+### Run the tests
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Run the Firestore rules test suite:
+
+```bash
+npm run test:rules
+```
+
+The script starts the Firestore Emulator, loads the checked-in `firestore.rules`, runs the Node test suite, and shuts the emulator down when the tests finish.
+
+The current suite covers:
+
+- Unauthenticated and unverified access denial.
+- Private user-profile isolation and blocked profile listing.
+- Care Circle member access and outsider denial.
+- Caretaker medication writes and family read-only boundaries.
+- Elderly stock-count limits and dose-log restrictions.
+- Family contact-setting permissions versus protected clinical fields.
+- Confirmed-only Demo SOS creation and terminal-state protection.
+- Invite redemption with role binding and attempted role escalation.
+
+A GitHub Actions workflow runs this suite when relevant rules, test, Firebase configuration, or package files change.
 
 ## 🧪 Validation checklist
 
@@ -384,7 +431,7 @@ The repository contains a security specification, but the checklist above should
 
 ## 🧭 Possible next steps
 
-- Add automated tests for Firestore rules and server authorisation.
+- Expand automated coverage for Express API authorization and Care Circle workflows.
 - Add a documented production deployment workflow.
 - Complete end-to-end verification of multi-member Care Circle sharing.
 - Add monitoring for notification delivery and AI integration failures.
