@@ -48,6 +48,12 @@ Before deploying the Node.js service:
 
 The production readiness workflow validates the production server locally in CI. A manual Google Cloud Run deployment path is now included in `.github/workflows/deploy-cloud-run.yml`; it remains disabled until the GitHub `production` environment and Google Cloud Workload Identity settings are configured. It deploys only on an explicit workflow dispatch.
 
+### Existing AI Studio deployment observed on 2026-12-14
+
+The Google Cloud console showed an AI Studio-managed Cloud Run service named `eldercare-ai-2` in `asia-south1`, healthy and serving traffic at [eldercare-ai-2.ai.studio](https://eldercare-ai-2.ai.studio/). The Cloud Run Security page showed **Allow public access** selected. The landing page offers Google sign-in and says it creates sample Care Circle data on first sign-in.
+
+This is a separate deployment path from the repository's manual Cloud Run workflow; it does not prove that the deployed revision matches this repository's `main` branch. Only the public landing page was inspected. Authenticated flows, Firestore access, and sample-data behavior were not exercised. Before using real care data, confirm the deployed revision, verify Firebase authorization and rules, validate App Check, and establish retention, backup, and access controls. The user-facing project is currently on an AI Studio Starter tier with AI shared quota; moving it to pay-as-you-go may incur charges and must be approved and configured by the project owner.
+
 ## Monitoring and incident response
 
 The Express server now writes one structured JSON log event per completed HTTP request. Events contain severity, request ID, HTTP method, route path, status code, and duration. A caller-supplied request ID is accepted only when it contains 1–64 safe ASCII letters, digits, periods, underscores, or hyphens; otherwise, a UUID is generated and returned in `X-Request-ID`.
@@ -91,7 +97,7 @@ Run `terraform init`, `terraform plan`, and `terraform apply` from `infra/monito
 - Production Firestore rules deployment and a backup/restore drill.
 - Live SMTP and Gemini checks, if those features are enabled.
 - Production App Check registration, metrics review, and the enforcement decision in Firebase Console.
-- Explicit Cloud Run deployment after GitHub environment/WIF configuration, runtime service-account setup, DNS/TLS, and optional secret mapping.
+- Reconcile the AI Studio-managed service with this repository, then decide whether to keep it or migrate to the separate GitHub Cloud Run workflow after environment/WIF, service-account, domain, and secret configuration. The project owner must approve any billing-plan change.
 - Applying the Terraform monitoring policies and confirming a real notification channel delivers test alerts.
 
 These are intentionally not marked complete by emulator tests or CI.
