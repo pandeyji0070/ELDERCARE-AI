@@ -137,7 +137,7 @@ Do not rely on this prototype as an emergency-response system. In a real emergen
 
 ### Prerequisites
 
-- Node.js **20.19+ or 22.12+** (required by the Vite 8 toolchain)
+- Node.js **22.18 or later** (satisfies the Vite 8 requirement and enables Node's built-in TypeScript type stripping for the current production start script)
 - npm
 - A Firebase project with Authentication and Cloud Firestore configured
 - A Google sign-in provider enabled in Firebase Authentication
@@ -254,7 +254,7 @@ The package defines a production start script:
 npm run start
 ```
 
-The Express server serves the built `dist/` directory in production and listens on the `PORT` environment variable (default: `3000`). Configure the production environment and secrets before starting it. The package's current start script uses Unix-style environment assignment; on Windows, use a compatible shell or adjust the script before using it there.
+The Express server serves the built `dist/` directory in production and listens on the `PORT` environment variable (default: `3000`). Configure the production environment and secrets before starting it. The package's current start script uses Unix-style environment assignment; on Windows, use a compatible shell or adjust the script before using it there. Node's built-in TypeScript support strips erasable TypeScript syntax but does not type-check the server; run `npm run lint` separately for the TypeScript check.
 
 ## 🔌 Server API
 
