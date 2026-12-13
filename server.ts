@@ -377,6 +377,35 @@ async function startServer() {
     next();
   });
 
+  // Correlate each request in platform logs without recording query strings,
+  // request bodies, authorization headers, or other user-provided sensitive data.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const suppliedRequestId = (req.get('x-request-id') || '').trim();
+    const requestId =
+      suppliedRequestId && /^[A-Za-z0-9._-]{1,64}$/.test(suppliedRequestId)
+        ? suppliedRequestId
+        : crypto.randomUUID();
+    const startedAt = process.hrtime.bigint();
+
+    res.setHeader('X-Request-ID', requestId);
+    res.on('finish', () => {
+      const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+      const logEntry = {
+        severity: res.statusCode >= 500 ? 'ERROR' : 'INFO',
+        event: 'http_request',
+        requestId,
+        method: req.method,
+        path: req.path,
+        statusCode: res.statusCode,
+        durationMs: Number(durationMs.toFixed(2)),
+      };
+      const writeLog = res.statusCode >= 500 ? console.error : console.info;
+      writeLog(JSON.stringify(logEntry));
+    });
+
+    next();
+  });
+
   app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
