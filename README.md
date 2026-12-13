@@ -29,6 +29,7 @@
 - [Getting started](#-getting-started)
 - [Build and run](#-build-and-run)
 - [Server API](#-server-api)
+- [Application unit tests](#-application-unit-tests)
 - [Automated Firestore security-rule tests](#-automated-firestore-security-rule-tests)
 - [Validation checklist](#-validation-checklist)
 - [Prototype scope and limitations](#-prototype-scope-and-limitations)
@@ -352,7 +353,9 @@ ELDERCARE-AI/
 ├── firebase.json
 ├── firestore.rules
 ├── tests/
-│   └── firestore-rules.test.mjs
+│   ├── firestore-rules.test.mjs
+│   └── unit/
+│       └── analytics.test.ts
 ├── security_spec.md
 ├── firebase-applet-config.json
 ├── server.ts
@@ -360,6 +363,27 @@ ELDERCARE-AI/
 ├── tsconfig.json
 └── vite.config.ts
 ```
+
+## 🧪 Application unit tests
+
+The application includes deterministic unit tests for its medication scheduling and adherence calculations.
+
+Run them with:
+
+```bash
+npm run test:unit
+```
+
+The current unit suite checks:
+
+- Local date and time formatting.
+- Taken-late medication detection and threshold handling.
+- Overdue schedule calculations.
+- Today's medication ordering and effective statuses.
+- Exclusion of inactive medicines and yesterday's dose logs from today's schedule.
+- Seven-day adherence totals, rate calculations, time-slot breakdown, and low-stock filtering.
+
+The date-window helper accepts a reference date so tests can use fixed dates instead of depending on the machine clock.
 
 ## 🧪 Automated Firestore security-rule tests
 
