@@ -98,6 +98,28 @@ jobs:
             args+=(--set-secrets "$CLOUD_RUN_SECRETS")
           fi
           gcloud "${args[@]}"
-          gcloud run services describe "$CLOUD_RUN_SERVICE" \
+
+      - name: Verify deployed service health
+        shell: bash
+        run: |
+          set -euo pipefail
+          SERVICE_URL="$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
             --region "$GCP_REGION" --project "$GCP_PROJECT_ID" \
-            --format="value(status.url)"
+            --format="value(status.url)")"
+          if [[ -z "$SERVICE_URL" ]]; then
+            echo "::error::Cloud Run did not return a service URL."
+            exit 1
+          fi
+
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error "$SERVICE_URL/api/health"; then
+              echo
+              echo "Deployment health check passed: $SERVICE_URL"
+              echo "SERVICE_URL=$SERVICE_URL" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 5
+          done
+
+          echo "::error::Deployed Cloud Run service did not pass /api/health."
+          exit 1
