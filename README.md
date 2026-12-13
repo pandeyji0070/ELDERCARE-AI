@@ -420,7 +420,10 @@ The current suite covers:
 - Elderly stock-count limits and dose-log restrictions.
 - Family contact-setting permissions versus protected clinical fields.
 - Confirmed-only Demo SOS creation and terminal-state protection.
-- Invite redemption with role binding and attempted role escalation.
+- Care Circle owner onboarding and owner membership creation.
+- Email-bound invitation creation, acceptance, profile linking, and member UID synchronisation.
+- Post-join family read access with medication-write denial.
+- Revoked invitation replay denial and invite role binding.
 
 A GitHub Actions workflow runs this suite when relevant rules, test, Firebase configuration, or package files change.
 
