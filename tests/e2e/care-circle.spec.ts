@@ -51,17 +51,43 @@ async function newTestPage(browser: Browser) {
   return { context, page: await context.newPage() };
 }
 
-test.beforeEach(async ({ request }) => {
-  // Clear only the local emulators. These endpoints cannot mutate production data.
-  const authReset = await request.delete(
-    `${authEmulator}/emulator/v1/projects/${projectId}/accounts`
-  );
-  expect(authReset.ok()).toBeTruthy();
+async function resetEmulatorEndpoint(
+  request: Parameters<typeof test.beforeEach>[0] extends never ? never : any,
+  url: string,
+  serviceName: string
+) {
+  let lastFailure = 'No response received';
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const response = await request.delete(url, { timeout: 10_000 });
+      if (response.ok()) return;
 
-  const firestoreReset = await request.delete(
-    `${firestoreEmulator}/emulator/v1/projects/${projectId}/databases/(default)/documents`
+      const body = (await response.text()).slice(0, 300);
+      lastFailure = `HTTP ${response.status}: ${body}`;
+      if (response.status !== 429 && response.status < 500) break;
+    } catch (error) {
+      lastFailure = error instanceof Error ? error.message : String(error);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, attempt * 300));
+  }
+
+  throw new Error(`${serviceName} emulator reset failed after 3 attempts: ${lastFailure}`);
+}
+
+test.beforeEach(async ({ request }) => {
+  // Clear only the local emulators. Retries handle short-lived emulator startup/load
+  // blips; diagnostics preserve the status/body if the emulator remains unavailable.
+  await resetEmulatorEndpoint(
+    request,
+    `${authEmulator}/emulator/v1/projects/${projectId}/accounts`,
+    'Authentication'
   );
-  expect(firestoreReset.ok()).toBeTruthy();
+  await resetEmulatorEndpoint(
+    request,
+    `${firestoreEmulator}/emulator/v1/projects/${projectId}/databases/(default)/documents`,
+    'Firestore'
+  );
 });
 
 test('Google sign-in provisions an owner Care Circle and all three dashboard views work', async ({
