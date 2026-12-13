@@ -1,0 +1,13 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg
+      - VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=${_VITE_RECAPTCHA_ENTERPRISE_SITE_KEY}
+      - --tag
+      - ${_IMAGE}
+      - .
+images:
+  - ${_IMAGE}
+substitutions:
+  _VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ""
