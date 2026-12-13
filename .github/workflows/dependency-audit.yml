@@ -1,0 +1,133 @@
+name: Dependency security audit
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/dependency-audit.yml"
+  push:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/dependency-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: Report and safely remediate npm dependency advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.12.0"
+
+      - name: Generate a lockfile for the audit snapshot
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Audit baseline dependency graph
+        shell: bash
+        run: |
+          npm audit --json > npm-audit-baseline.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const audit = JSON.parse(fs.readFileSync('npm-audit-baseline.json', 'utf8'));
+          const summary = audit.metadata?.vulnerabilities ?? {};
+          const findings = Object.entries(audit.vulnerabilities ?? {});
+          console.log('BASELINE AUDIT');
+          console.log(JSON.stringify(summary, null, 2));
+          for (const [name, item] of findings) {
+            const advisories = (item.via ?? []).map((entry) =>
+              typeof entry === 'string'
+                ? entry
+                : [entry.title, entry.range, entry.url].filter(Boolean).join(' | ')
+            );
+            console.log([
+              'PACKAGE: ' + name,
+              'SEVERITY: ' + item.severity,
+              'DIRECT: ' + item.isDirect,
+              'RANGE: ' + item.range,
+              'FIX AVAILABLE: ' + JSON.stringify(item.fixAvailable ?? false),
+              'ADVISORIES: ' + advisories.join('; '),
+              'AFFECTED NODES: ' + (item.nodes ?? []).join(', '),
+            ].join('\n'));
+            console.log('---');
+          }
+          const md = [
+            '# Baseline npm dependency audit',
+            '',
+            '| Severity | Count |',
+            '|---|---:|',
+            ...Object.entries(summary)
+              .filter(([key]) => key !== 'total')
+              .map(([key, value]) => '| ' + key + ' | ' + value + ' |'),
+            '| **Total** | **' + (summary.total ?? 0) + '** |',
+            '',
+            '## Findings',
+            '',
+            ...findings.map(([name, item]) => '- **' + name + '** (' + item.severity + '), range ' + item.range + ', direct: ' + item.isDirect + ', fix: ' + JSON.stringify(item.fixAvailable ?? false)),
+          ].join('\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
+          NODE
+
+      - name: Audit production dependencies separately
+        shell: bash
+        run: |
+          npm audit --omit=dev --json > npm-audit-production.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const audit = JSON.parse(fs.readFileSync('npm-audit-production.json', 'utf8'));
+          const summary = audit.metadata?.vulnerabilities ?? {};
+          console.log('PRODUCTION-ONLY AUDIT');
+          console.log(JSON.stringify(summary, null, 2));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            '## Production-only audit\n\n```json\n' +
+            JSON.stringify(summary, null, 2) + '\n```\n');
+          NODE
+
+      - name: Apply only semver-compatible npm security fixes to the temporary lockfile
+        shell: bash
+        run: |
+          npm audit fix --package-lock-only --ignore-scripts || true
+          npm audit --json > npm-audit-after-safe-fix.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const audit = JSON.parse(fs.readFileSync('npm-audit-after-safe-fix.json', 'utf8'));
+          const summary = audit.metadata?.vulnerabilities ?? {};
+          console.log('AFTER SEMVER-COMPATIBLE LOCKFILE FIXES');
+          console.log(JSON.stringify(summary, null, 2));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            '## After compatible fixes (temporary lockfile only)\n\n```json\n' +
+            JSON.stringify(summary, null, 2) + '\n```\n');
+          NODE
+
+      - name: Install the audited lockfile
+        run: npm install --ignore-scripts
+
+      - name: Verify Firebase CLI and Firestore Emulator after compatible fixes
+        run: |
+          npx firebase --version
+          npm run test:rules
+
+      - name: Upload full npm audit reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: npm-audit-report
+          path: |
+            npm-audit-baseline.json
+            npm-audit-production.json
+            npm-audit-after-safe-fix.json
+            package-lock.json
+          if-no-files-found: ignore
+          retention-days: 14
