@@ -1,4 +1,5 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
   connectFirestoreEmulator,
@@ -26,6 +27,16 @@ const databaseId = useFirebaseEmulators ? '(default)' : firebaseConfig.firestore
 
 const isNewApp = getApps().length === 0;
 const app = isNewApp ? initializeApp(appConfig) : getApp();
+
+// App Check is opt-in until the web app is registered with reCAPTCHA Enterprise.
+// Initialize before Auth/Firestore so Firebase SDK requests can carry App Check tokens.
+const appCheckSiteKey = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY?.trim();
+export const appCheck = !useFirebaseEmulators && appCheckSiteKey
+  ? initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    })
+  : null;
 
 export const db = isNewApp
   ? initializeFirestore(

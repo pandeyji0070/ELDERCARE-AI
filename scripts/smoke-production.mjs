@@ -27,6 +27,7 @@ const child = spawn(process.execPath, ['server.ts'], {
   env: {
     ...process.env,
     NODE_ENV: 'production',
+    APP_CHECK_ENFORCEMENT: 'true',
     PORT: String(port),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -78,6 +79,22 @@ try {
   assert.deepEqual(await healthWithRequestId.json(), {
     status: 'ok',
     service: 'eldercare-ai',
+  });
+
+  // Verify the opt-in App Check gate is active for APIs while the liveness
+  // endpoint above stays public for Cloud Run health probes.
+  const missingAppCheck = await fetch(`${baseUrl}/api/ai/status`);
+  assert.equal(missingAppCheck.status, 401);
+  assert.deepEqual(await missingAppCheck.json(), {
+    error: 'A valid App Check token is required.',
+  });
+
+  const invalidAppCheck = await fetch(`${baseUrl}/api/ai/status`, {
+    headers: { 'X-Firebase-AppCheck': 'not-a-valid-token' },
+  });
+  assert.equal(invalidAppCheck.status, 401);
+  assert.deepEqual(await invalidAppCheck.json(), {
+    error: 'App Check verification failed.',
   });
 
   const page = await fetch(baseUrl);

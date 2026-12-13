@@ -9,13 +9,14 @@ The GitHub Actions workflows provide the following checks:
 - **Browser E2E:** desktop and mobile browser journeys using Firebase Authentication and Firestore emulators, synthetic identities, owner onboarding, role navigation, and email-restricted invitations.
 - **Firestore rules:** permission and lifecycle tests against the local Firestore Emulator.
 - **Dependency audit:** baseline and production-only npm audits, with compatible temporary-lockfile fixes only.
-- **Production readiness:** TypeScript validation, unit tests, a production frontend build, and a smoke test that starts the actual Express production server.
+- **Production readiness:** TypeScript validation, unit tests, a production frontend build, and a smoke test that starts the actual Express production server with App Check enforcement enabled and verifies missing/invalid tokens are rejected while `/api/health` remains available.
 
 The production smoke test verifies:
 - `GET /api/health` returns the expected service status.
 - The built SPA is served from the production server.
 - Security response headers are present.
 - Request IDs are generated or safely propagated.
+- App Check middleware rejects missing and invalid API tokens, while the health endpoint remains reachable.
 - Structured request-finish logs are emitted without request bodies, query strings, or authorization headers.
 
 The health endpoint is a **liveness check**. It does not prove that Google OAuth, Cloud Firestore, SMTP, Gemini, or any external integration is reachable.
@@ -45,24 +46,52 @@ Before deploying the Node.js service:
 - Confirm a backup/restore procedure, retention policy, access review, incident owner, and user-support contact before loading any real care data.
 - Treat Demo SOS as an in-app demonstration only; it does not contact emergency services.
 
-The new production readiness workflow validates the production server locally in CI. It does not deploy to a hosting provider because no production target, deployment credentials, or approval gate has been configured in this repository.
+The production readiness workflow validates the production server locally in CI. A manual Google Cloud Run deployment path is now included in `.github/workflows/deploy-cloud-run.yml`; it remains disabled until the GitHub `production` environment and Google Cloud Workload Identity settings are configured. It deploys only on an explicit workflow dispatch.
 
 ## Monitoring and incident response
 
 The Express server now writes one structured JSON log event per completed HTTP request. Events contain severity, request ID, HTTP method, route path, status code, and duration. A caller-supplied request ID is accepted only when it contains 1–64 safe ASCII letters, digits, periods, underscores, or hyphens; otherwise, a UUID is generated and returned in `X-Request-ID`.
 
-This is deliberately provider-neutral. Configure the hosting platform to retain stdout/stderr logs, then create alerts for sustained HTTP 5xx responses, repeated authentication failures, and unexpected increases in request latency. Use the response `X-Request-ID` to correlate a user's report with a server log event.
+On Cloud Run, stdout/stderr is available in Cloud Logging and request-count/latency metrics are exported to Cloud Monitoring. The Terraform configuration in `infra/monitoring` creates alert policies for HTTP 5xx traffic and elevated p99 latency. Those policies and any notification channel remain inactive until an operator applies the Terraform in the target Google Cloud project. Add an authentication-failure alert after validating the expected baseline to avoid noisy notifications. Use the response `X-Request-ID` to correlate a user's report with a server log event.
 
 Do not log authorization headers, Firebase ID tokens, request bodies, email contents, medication details, query strings, or other health/identity data. The request logger excludes these fields. Route-specific application errors continue to emit their own error events; review the log retention and access policy before connecting logs to an external monitoring vendor.
 
-Firebase App Check is a recommended additional abuse-control layer, complementary to Authentication and Firestore Rules. For a web deployment, register the web app with an appropriate reCAPTCHA Enterprise provider, observe App Check metrics first, and only enable enforcement after legitimate production traffic is verified. Never commit an App Check debug token or ship the debug provider in the production build.
+Firebase App Check is now wired into the client and optional custom API verification:
+
+- Register the Firebase web app in **App Check**, select **reCAPTCHA Enterprise**, and copy the public site key.
+- Set `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` in the GitHub `production` environment before building/deploying. It is a public site key, not a secret.
+- The Firebase client initializes App Check before Auth/Firestore and automatically refreshes tokens. Emulator runs deliberately skip App Check.
+- Authenticated Express API calls send `X-Firebase-AppCheck`. The server verifies it with the Firebase Admin SDK when `APP_CHECK_ENFORCEMENT=true`; `/api/health` remains available to liveness probes.
+- First deploy with enforcement off. Review App Check metrics and validate real users; only then enable enforcement in a separate manual Cloud Run deployment. Firestore enforcement is a separate Firebase Console setting and must be enabled there after reviewing metrics.
+- Never commit an App Check debug token or ship the debug provider in the production build.
+
+The repository now includes a Cloud Run Docker build/deploy workflow and Terraform alert policies for 5xx responses and high request latency. These are infrastructure definitions, not live resources until an authorized project owner configures the GitHub environment and applies them.
+
+### Cloud Run prerequisites
+
+Configure a GitHub Actions environment named `production` and add required reviewers before enabling deployment. Add these environment variables:
+
+- `GCP_PROJECT_ID`, `GCP_REGION`, `AR_REPOSITORY`, `CLOUD_RUN_SERVICE`
+- `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`, `CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT`
+- Optional: `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`, `CLOUD_RUN_SECRETS`, `APP_CHECK_ENFORCEMENT`
+
+Enable the Cloud Run, Cloud Build, Artifact Registry, IAM Credentials, Security Token Service, Cloud Monitoring, and Firebase App Check APIs in the target project. Set up Workload Identity Federation with an attribute condition restricted to this repository and the `production` GitHub environment; do not allow arbitrary repositories or refs to impersonate the deploy identity. Grant the deploy service account the minimum roles required to submit Cloud Build jobs, create/use Artifact Registry repositories and push images, deploy Cloud Run services, and act as the runtime service account. Grant the Cloud Build service account Artifact Registry Writer on the image repository. Grant the runtime service account the Firebase App Check Token Verifier role when App Check enforcement is enabled. Use a separate, least-privileged runtime service account, not the deploy identity.
+
+The deployment workflow is manual-only and does not run on every push. It builds an immutable image tagged with the Git commit SHA and deploys it to Cloud Run. Configure optional application secrets as Secret Manager references in `CLOUD_RUN_SECRETS`; never put secret values in GitHub variables or the image.
+
+### Monitoring and alerts
+
+Cloud Run exports request-count and latency metrics to Cloud Monitoring automatically. The Terraform in `infra/monitoring` creates an alert for any 5xx traffic sustained over a five-minute alignment window and a second alert for p99 request latency above 2 seconds. An email notification channel is created when `notification_email` is supplied; otherwise alerts still create incidents in Cloud Monitoring but do not send email.
+
+Run `terraform init`, `terraform plan`, and `terraform apply` from `infra/monitoring` with the correct project ID, service name, and an operations notification email. Confirm the policies and notification channel in Cloud Monitoring after apply. Review log-bucket retention and restrict access to logs because operational records must not contain medication or identity details.
 
 ## Still requiring external access
 
 - Real Google sign-in, account verification, and separate-account role testing.
 - Production Firestore rules deployment and a backup/restore drill.
 - Live SMTP and Gemini checks, if those features are enabled.
-- Production App Check registration, metrics review, and enforcement decision.
-- Hosting-provider deployment, DNS/TLS, secret configuration, log retention, and alert routing.
+- Production App Check registration, metrics review, and the enforcement decision in Firebase Console.
+- Explicit Cloud Run deployment after GitHub environment/WIF configuration, runtime service-account setup, DNS/TLS, and optional secret mapping.
+- Applying the Terraform monitoring policies and confirming a real notification channel delivers test alerts.
 
 These are intentionally not marked complete by emulator tests or CI.
