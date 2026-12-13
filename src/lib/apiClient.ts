@@ -1,4 +1,5 @@
-import { auth } from './firebase';
+import { getToken } from 'firebase/app-check';
+import { appCheck, auth } from './firebase';
 import type {
   AiRoutineResponse,
   AiStatusResponse,
@@ -22,10 +23,15 @@ async function getAuthHeaders(): Promise<HeadersInit> {
     throw new Error('You must be signed in to access server features.');
   }
   const token = await user.getIdToken();
-  return {
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${token}`,
   };
+  if (appCheck) {
+    const appCheckToken = await getToken(appCheck, false);
+    headers['X-Firebase-AppCheck'] = appCheckToken.token;
+  }
+  return headers;
 }
 
 export async function fetchSmtpStatus(circleId?: string): Promise<SmtpStatusResponse> {
