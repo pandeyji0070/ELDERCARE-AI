@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-eldercare-ai \"node --test tests/firestore-rules.test.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-eldercare-ai \"node --test tests/firestore-rules.test.mjs\"",
+    "test:unit": "tsx --test tests/unit/analytics.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
